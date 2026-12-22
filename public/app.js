@@ -1,4 +1,4 @@
-/* 期货投研知识库 PWA - 客户端核心逻辑 (零外部依赖，离线可用) */
+/* 期货投研知识库 PWA v2 - 含 2026-12-23 两篇研究报告与第三代模型 (零外部依赖，离线可用) */
 (() => {
   'use strict';
 
@@ -22,40 +22,47 @@
     { t: '煤焦比（J/JM）', d: '同日同交割月焦炭 ÷ 焦煤，衡量焦化毛利弹性与双焦强弱。' },
     { t: '159 循环', d: '主力按 01 → 05 → 09 依次交接，双腿成交 ≥ 100 手，前 4 月至首日前 7 天取样。' },
     { t: '螺纹盘面利润', d: 'RB − (0.5 × J + 1.6 × I) ÷ 0.9 − 900（元/吨钢）。' },
-    { t: '表观需求', d: '周产量 + 上周总库存 − 本周总库存。' },
-    { t: 'P10/P50/P90 分位', d: '中间 80% 历史常态位于 P10–P90；低于 P10 偏低估，高于 P90 偏高估。' },
-    { t: 'MAE', d: '平均绝对误差。159 滚动检验沿用 20 日中位数 MAE = 0.0562，优于复杂校正模型。' },
+    { t: 'Brier 分数', d: '预测概率与实际 0/1 结果差值的平方均值，越低越好。条件回归联合模型 0.2980 差于纯历史频率 0.2567。' },
+    { t: '基点（bp）', d: '1 bp = 双腿开仓名义总额的 0.01%。五组共享品种，不可直接相加当作账户回报。' },
+    { t: '四象限库存', d: '用利润/价格方向 × 库存方向区分主动补库、被动去库、主动去库与被动累库。' },
+    { t: '第三代模型（G3）', d: '利润激励 → 产业行为（减产/控采）→ 供需再平衡（库存象限/基差）→ 独立 R/A/T 赔率。' },
     { t: '以碱补氯', d: '烧碱高利润可补贴 PVC 亏损，支撑氯碱装置维持高开工。' }
   ];
 
   const DEFAULT_LOCAL = {
-    theme: 'auto', // auto | light | dark
+    theme: 'auto',
     installDismissed: false,
     reviews: {},
     notes: [
-      { id: 'n1', date: '2026-12-09', stance: '中性', title: '2705 煤焦比位于 05 中枢附近', body: '结算比值 1.4415，20 日中位数 1.4339，接近历年 05 估计中枢 1.4202。' },
-      { id: 'n2', date: '2026-11-08', stance: '偏空', title: '铁水下行与去库并行', body: '日均铁水降至 230.69 万吨/日（-1.18），五大材表需降 10.92 万吨，核对焦炭近月升水。' },
-      { id: 'n3', date: '2026-12-22', stance: '中性', title: '【待核】螺纹利润 3 组复盘差异', body: '2024–2026 差额 -108、2025-09~11 差额 -52、2025-11 差额 -34；2015 年原表 55 vs 复算 226.44。' }
+      { id: 'n1', date: '2026-12-23', stance: '中性', title: '暂停极端分位自动反向信号', body: '10年30笔中 18 次最终回归但仅 10 次先回归；分月加入 2701 后每笔仅 +547 元，双倍成本转负。' },
+      { id: 'n2', date: '2026-12-23', stance: '中性', title: '第二代宏观利润模型未显著跑赢市场', body: '60次机会中利润增益仅 +0.96 bp (95% CI含零)，联合库存 -9.10 bp；高预测档（75–100%）实际仅 33.3% 回归。' },
+      { id: 'n3', date: '2026-12-23', stance: '偏空', title: '2705 观察期：吨焦亏损但铁水仍降', body: 'Mysteel 吨焦利润 -38 元，但日均铁水降至 224.49 万吨(-2.31)，等待 2027-01 开窗冻结规则并核实减产兑现。' }
     ],
-    extraEstate: []
+    extraEstate: [],
+    g3ShadowLog: []
   };
 
   let local = loadLocal();
   let data = null;
-  let route = 'overview'; // overview | ratios | cycle159 | calc | more | weekly | rebar | estate | workflow | notes | glossary | sources
+  let route = 'overview';
+  let ratioTab = 'live';      // live | q10y | retest
   let ratioMonth = 'm05';
+  let c159Tab = 'query';      // query | decomp | trades
   let c159Tier = 'low';
-  let c159Val = 1.4415;
+  let c159Val = 1.4444;
   let calcTab = 'rebar';
-  let calcRebar = { rb: 3150, j: 1852, i: 770, coke: 0.5, iron: 1.6, yieldR: 0.9, fee: 900 };
-  let calcSpread = { key: 'J/JM', a: 1852, b: 1284.77, la: 1, lb: 2 };
-  let calcBasis = { spot: 1920, fut: 1852, days: 45 };
+  let condTab = 'models';     // models | coke | robust
+  let calcRebar = { rb: 2942, j: 1988.5, i: 619, coke: 0.5, iron: 1.6, yieldR: 0.9, fee: 900 };
+  let calcSpread = { key: 'J/JM', a: 1988.5, b: 1383.5, la: 1, lb: 2 };
+  let calcBasis = { spot: 1950, fut: 1988.5, days: 45 };
+  let g3Inputs = { incentive: 65, behavior: 45, rebalance: 35, edge: 50, counterHit: true };
   let deferredInstallPrompt = null;
 
   function loadLocal() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? { ...structuredClone(DEFAULT_LOCAL), ...JSON.parse(raw) } : structuredClone(DEFAULT_LOCAL);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return { ...structuredClone(DEFAULT_LOCAL), ...parsed };
     } catch {
       return structuredClone(DEFAULT_LOCAL);
     }
@@ -110,6 +117,8 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
       data = await res.json();
       if (data?.cycle159?.currentRatio) c159Val = data.cycle159.currentRatio;
+      const dft = data?.gen3Model?.current2705Assessment?.defaults;
+      if (dft) g3Inputs = { ...dft };
       const jm = data.contracts.find(c => c.code === 'JM');
       const j = data.contracts.find(c => c.code === 'J');
       const i = data.contracts.find(c => c.code === 'I');
@@ -121,7 +130,7 @@
       if (forceToast) toast('已拉取最新数据');
     } catch (e) {
       if (!data) {
-        document.getElementById('main').innerHTML = `<div class="card"><div class="card-title">数据加载失败</div><p class="xs muted" style="margin-top:6px">请通过 HTTPS / 本地服务打开（PWA 不可直接双击 file:// 访问）。</p></div>`;
+        document.getElementById('main').innerHTML = `<div class="card"><div class="card-title">数据加载失败</div><p class="xs muted" style="margin-top:6px">请通过 HTTPS / 本地服务打开。</p></div>`;
       } else if (forceToast) {
         toast('离线模式：保留当前缓存');
       }
@@ -138,12 +147,11 @@
     return /iphone|ipad|ipod/i.test(navigator.userAgent);
   }
 
-  // ---- Sparkline SVG ----
   function sparkSvg(points, color) {
     if (!points || points.length < 2) return '';
     const vals = points.map(p => Number(p.p ?? p.v)).filter(v => Number.isFinite(v));
     if (vals.length < 2) return '';
-    const W = 88, H = 28;
+    const W = 82, H = 26;
     const min = Math.min(...vals), max = Math.max(...vals);
     const span = max - min || 1;
     const coords = vals.map((v, idx) => {
@@ -154,6 +162,13 @@
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${coords}"/></svg>`;
   }
 
+  function fmtSign(v, dec = 0, suffix = '') {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+    const n = Number(v);
+    const txt = dec > 0 ? n.toFixed(dec) : Math.round(n).toLocaleString();
+    return `${n > 0 ? '+' : ''}${txt}${suffix}`;
+  }
+
   // ---- Router ----
   const MAIN_TABS = new Set(['overview', 'ratios', 'cycle159', 'calc', 'more']);
   const TITLES = {
@@ -161,7 +176,10 @@
     ratios: '黑色五组比值',
     cycle159: '煤焦比 159 循环',
     calc: '投研计算器',
-    more: '更多模块',
+    more: '更多与研究',
+    gen3: '第三代模型 · G3',
+    condreg: '条件均值回归检验',
+    snap2705: '2705 前瞻观察站',
     weekly: '产业周报',
     rebar: '螺纹盘面利润',
     estate: '地产与土地',
@@ -181,17 +199,13 @@
   function renderHeaderAndTabs() {
     document.getElementById('topbar-title').textContent = TITLES[route] || '期货知识库';
     const sub = data?.meta?.dataMode === 'live'
-      ? `自动更新 · 行情 ${data.meta.cutoffs.market}`
-      : `基准行情 ${data?.meta?.cutoffs?.market || '—'} · 每日盘后自动同步`;
+      ? `自动更新 · 行情 ${data.meta.cutoffs.market} · 研究 12-23`
+      : `基准 ${data?.meta?.cutoffs?.market || '—'} · 研究 12-23`;
     document.getElementById('topbar-sub').textContent = sub;
-
-    const backBtn = document.getElementById('btn-back');
-    backBtn.classList.toggle('hidden', MAIN_TABS.has(route));
-
+    document.getElementById('btn-back').classList.toggle('hidden', MAIN_TABS.has(route));
     document.querySelectorAll('.tab-btn').forEach(btn => {
       const t = btn.dataset.tab;
-      const isActive = t === route || (t === 'more' && !MAIN_TABS.has(route));
-      btn.classList.toggle('active', isActive);
+      btn.classList.toggle('active', t === route || (t === 'more' && !MAIN_TABS.has(route)));
     });
   }
 
@@ -199,21 +213,27 @@
     renderHeaderAndTabs();
     const main = document.getElementById('main');
     if (!data) return;
-    if (route === 'overview') main.innerHTML = viewOverview();
-    else if (route === 'ratios') main.innerHTML = viewRatios();
-    else if (route === 'cycle159') main.innerHTML = viewCycle159();
-    else if (route === 'calc') main.innerHTML = viewCalc();
-    else if (route === 'more') main.innerHTML = viewMore();
-    else if (route === 'weekly') main.innerHTML = viewWeekly();
-    else if (route === 'rebar') main.innerHTML = viewRebar();
-    else if (route === 'estate') main.innerHTML = viewEstate();
-    else if (route === 'workflow') main.innerHTML = viewWorkflow();
-    else if (route === 'notes') main.innerHTML = viewNotes();
-    else if (route === 'glossary') main.innerHTML = viewGlossary();
-    else if (route === 'sources') main.innerHTML = viewSources();
+    const views = {
+      overview: viewOverview,
+      ratios: viewRatios,
+      cycle159: viewCycle159,
+      calc: viewCalc,
+      more: viewMore,
+      gen3: viewGen3,
+      condreg: viewCondReg,
+      snap2705: viewSnap2705,
+      weekly: viewWeekly,
+      rebar: viewRebar,
+      estate: viewEstate,
+      workflow: viewWorkflow,
+      notes: viewNotes,
+      glossary: viewGlossary,
+      sources: viewSources
+    };
+    main.innerHTML = (views[route] || viewOverview)();
   }
 
-  // ---- Views ----
+  // ---- OVERVIEW ----
   function viewOverview() {
     const c159 = data.cycle159;
     const isLive = data.meta.dataMode === 'live';
@@ -229,7 +249,7 @@
             <div class="xs" style="font-weight:700;color:var(--primary)">安装到手机主屏幕</div>
             <div class="xxs muted">像原生 App 一样全屏打开，离线可用</div>
           </div>
-          <div style="display:flex;gap:6px;shrink:0">
+          <div style="display:flex;gap:6px;flex-shrink:0">
             <button class="btn btn-primary btn-sm" onclick="window.__app.triggerInstall()">安装</button>
             <button class="btn btn-sm" onclick="window.__app.dismissInstall()">×</button>
           </div>
@@ -238,19 +258,34 @@
 
       <div class="card card-tight" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <span class="chip ${isLive ? 'chip-ok' : 'chip-warn'}">${isLive ? '● 已自动更新' : '● 初始核实基准'}</span>
-        <span class="xxs muted tabular">行情 ${esc(data.meta.cutoffs.market)} · 周报 ${esc(data.meta.cutoffs.weekly)} · 地产 ${esc(data.meta.cutoffs.estate)}</span>
+        <span class="xxs muted tabular">行情 ${esc(data.meta.cutoffs.market)} · 研究 2026-12-23</span>
+      </div>
+
+      <!-- NEW: Gen-3 Research Highlight -->
+      <div class="card" onclick="window.__app.go('gen3')" style="cursor:pointer;border-color:color-mix(in srgb, var(--primary) 42%, var(--border))">
+        <div class="card-head" style="margin-bottom:6px">
+          <span class="chip chip-primary">最新研究 · 第三代模型 G3</span>
+          <span class="xxs muted">2026-12-23</span>
+        </div>
+        <div style="font-size:15px;font-weight:700;line-height:1.35">利润激励 → 产业行为 → 供需再平衡</div>
+        <p class="xs muted" style="margin:5px 0 10px">G2 实证：宏观利润增益仅 +0.96 bp（含零），联合库存 −9.10 bp。升级至 G3 三道行为门控，旁路跟踪 2705。</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap" onclick="event.stopPropagation()">
+          <button class="btn btn-primary btn-sm" onclick="window.__app.go('gen3')">G3 评分器</button>
+          <button class="btn btn-sm" onclick="window.__app.go('condreg')">条件回归检验</button>
+          <button class="btn btn-sm" onclick="window.__app.go('snap2705')">2705 观察站</button>
+        </div>
       </div>
 
       <!-- 159 Highlight -->
       <div class="card" onclick="window.__app.go('cycle159')" style="cursor:pointer">
         <div class="card-head" style="margin-bottom:6px">
-          <span class="chip chip-primary">煤焦比 159 · ${esc(c159.currentContract)}</span>
+          <span class="chip">煤焦比 159 · ${esc(c159.currentContract)}</span>
           <span class="xxs muted tabular">${esc(c159.currentDate)}</span>
         </div>
         <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px">
           <div>
             <div class="tabular" style="font-size:28px;font-weight:750;line-height:1.1">${Number(c159.currentRatio).toFixed(4)}</div>
-            <div class="xs muted" style="margin-top:4px">20 日中位 <b class="tabular" style="color:var(--text)">${Number(c159.median20d).toFixed(4)}</b> · 05 中枢 <b class="tabular" style="color:var(--text)">${Number(c159.center05).toFixed(4)}</b></div>
+            <div class="xs muted" style="margin-top:4px">20 日中位 <b class="tabular" style="color:var(--text)">${Number(c159.median20d).toFixed(4)}</b> · 05 胜率高/低均 4/5</div>
           </div>
           ${sparkSvg(c159.history, cPri)}
         </div>
@@ -260,7 +295,7 @@
       <div class="card">
         <div class="card-head">
           <span class="card-title">8 品种主力行情</span>
-          <span class="xxs muted">${isLive ? 'AKShare 盘后更新' : '部署后每日自动填充'}</span>
+          <span class="xxs muted">${isLive ? 'AKShare 每日盘后' : '待首次更新'}</span>
         </div>
         <div class="grid-2">
           ${data.contracts.map(c => {
@@ -286,48 +321,101 @@
         </div>
       </div>
 
-      <!-- Quick KPIs: Weekly + Rebar Profit + Estate -->
       <div class="grid-2">
-        <button class="card card-tight" style="text-align:left;cursor:pointer" onclick="window.__app.go('weekly')">
-          <div class="xxs muted">盛达周报 · ${esc(data.weekly.dataCutoff)}</div>
-          <div class="tabular" style="font-size:17px;font-weight:700;margin-top:4px">铁水 230.69 万吨</div>
-          <div class="xxs neg" style="margin-top:2px">五大材表需 -10.92 万吨</div>
+        <button class="card card-tight" style="text-align:left;cursor:pointer" onclick="window.__app.go('snap2705')">
+          <div class="xxs muted">Mysteel 12-18 铁水</div>
+          <div class="tabular" style="font-size:17px;font-weight:700;margin-top:4px">224.49 万吨</div>
+          <div class="xxs neg" style="margin-top:2px">周减 2.31 · 盈利率 9.52%</div>
         </button>
         <button class="card card-tight" style="text-align:left;cursor:pointer" onclick="window.__app.go('rebar')">
           <div class="xxs muted">螺纹盘面利润</div>
-          <div class="tabular" style="font-size:17px;font-weight:700;margin-top:4px">${data.rebarProfit.latest !== null ? `${data.rebarProfit.latest} 元/吨` : '3 组待核验'}</div>
-          <div class="xxs warn-text" style="margin-top:2px">查看公式与异常审计 →</div>
+          <div class="tabular ${data.rebarProfit.latest < 0 ? 'neg' : 'pos'}" style="font-size:17px;font-weight:700;margin-top:4px">${data.rebarProfit.latest !== null ? `${data.rebarProfit.latest} 元` : '3 组待核'}</div>
+          <div class="xxs muted" style="margin-top:2px">${esc(data.rebarProfit.updatedAt || '查看公式审计')} →</div>
         </button>
-      </div>
-
-      <!-- Estate Summary -->
-      <div class="card" onclick="window.__app.go('estate')" style="cursor:pointer">
-        <div class="card-head">
-          <span class="card-title">地产链 · ${esc(data.estate.period)}</span>
-          <span class="xxs muted">国家统计局 / 财政部</span>
-        </div>
-        <div class="grid-3">
-          ${data.estate.kpis.slice(0, 3).map(k => `
-            <div class="kpi-box" style="padding:8px">
-              <div class="xxs muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(k.name.replace('面积',''))}</div>
-              <div class="tabular" style="font-size:14px;font-weight:700;margin-top:2px">${esc(k.value)}</div>
-              <div class="xxs neg tabular">${k.yoy}%</div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-
-      <div class="card card-tight" style="display:flex;align-items:center;justify-content:space-between;cursor:pointer" onclick="window.__app.go('workflow')">
-        <div>
-          <div class="xs" style="font-weight:650">九步投研底稿复核</div>
-          <div class="xxs muted">底稿已备 9/9 · 基准日 ${esc(data.meta.cutoffs.workflow)}</div>
-        </div>
-        <span class="chip chip-ok tabular">已复核 ${reviewedCount()}/9</span>
       </div>
     `;
   }
 
+  // ---- RATIOS (3 Tabs: live / 10y full quantiles / retest) ----
   function viewRatios() {
+    const seg = `
+      <div class="seg">
+        <button class="${ratioTab==='live'?'active':''}" onclick="window.__app.setRatioTab('live')">实时偏离</button>
+        <button class="${ratioTab==='q10y'?'active':''}" onclick="window.__app.setRatioTab('q10y')">十年全分位</button>
+        <button class="${ratioTab==='retest'?'active':''}" onclick="window.__app.setRatioTab('retest')">五组再检验</button>
+      </div>
+    `;
+    if (ratioTab === 'q10y') {
+      return `
+        ${seg}
+        <div class="seg">
+          ${[['m01','01 合约 (806日)'],['m05','05 合约 (779日)'],['m09','09 合约 (840日)']].map(([k, lbl]) => `
+            <button class="${ratioMonth === k ? 'active' : ''}" onclick="window.__app.setRatioMonth('${k}')">${lbl}</button>
+          `).join('')}
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">十年交割前 4 个月全分位表</span>
+            <span class="xxs muted">左滑查看全列</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="sticky-col">比值</th><th class="tr-num">最低</th><th class="tr-num">P10</th><th class="tr-num">P25</th><th class="tr-num">P50</th><th class="tr-num">P75</th><th class="tr-num">P90</th><th class="tr-num">最高</th></tr></thead>
+              <tbody>
+                ${data.ratios.map(r => {
+                  const q = r[ratioMonth].q10y || {};
+                  return `<tr>
+                    <td class="sticky-col"><b>${esc(r.key)}</b></td>
+                    <td class="tr-num tabular muted">${q.min?.toFixed(4) ?? '—'}</td>
+                    <td class="tr-num tabular">${q.p10?.toFixed(4) ?? '—'}</td>
+                    <td class="tr-num tabular">${q.p25?.toFixed(4) ?? '—'}</td>
+                    <td class="tr-num tabular"><b>${q.p50?.toFixed(4) ?? '—'}</b></td>
+                    <td class="tr-num tabular">${q.p75?.toFixed(4) ?? '—'}</td>
+                    <td class="tr-num tabular">${q.p90?.toFixed(4) ?? '—'}</td>
+                    <td class="tr-num tabular muted">${q.max?.toFixed(4) ?? '—'}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+          <p class="xxs muted" style="margin:8px 0 0">来源：《煤焦比与黑色五组比值再检验》（2026-12-23）。4 个品种仅构成 3 个独立对数相对价格，不能按 5 份独立证据相加。</p>
+        </div>
+      `;
+    }
+    if (ratioTab === 'retest') {
+      const cr = data.research.retest.crossRatios;
+      return `
+        ${seg}
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">五组同尺度分月规则回放（bp）</span>
+            <span class="chip chip-warn">2701 五组同误</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="sticky-col">比值</th><th class="tr-num">前15笔</th><th class="tr-num">2701</th><th class="tr-num">16笔均值</th><th class="tr-num">盈利</th><th class="tr-num">最差元</th></tr></thead>
+              <tbody>
+                ${cr.map(r => `
+                  <tr>
+                    <td class="sticky-col"><b>${esc(r.key)}</b></td>
+                    <td class="tr-num tabular ${r.avg15bp>=0?'pos':'neg'}">${fmtSign(r.avg15bp, 1)}</td>
+                    <td class="tr-num tabular neg">${fmtSign(r.bp2701, 1)}</td>
+                    <td class="tr-num tabular ${r.avg16bp>=0?'pos':'neg'}"><b>${fmtSign(r.avg16bp, 1)}</b></td>
+                    <td class="tr-num tabular">${esc(r.wins)}</td>
+                    <td class="tr-num tabular neg">${r.worstYuan.toLocaleString()}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          <p class="xs muted" style="margin:10px 0 0;line-height:1.55">
+            <b>核心警示：</b>2701 五组比值全部先回归，但分月规则全部误选顺势。<b>J/I</b> 前 15 笔有 13 笔为低侧且去首日后转亏（−5,962 元）；<b>RB/J</b> 值得保留简单回归对照（+101.9 bp），但改至 2σ 门槛后也转亏。
+          </p>
+        </div>
+      `;
+    }
+
+    // live tab
     const mLabel = ratioMonth === 'm01' ? '01' : ratioMonth === 'm09' ? '09' : '05';
     const cText = cssVar('--muted', '#888');
     const cGrid = cssVar('--border', '#333');
@@ -336,11 +424,11 @@
     const W = 340, H = 180, padL = 56, padR = 44;
     const rowsSvg = data.ratios.map((r, i) => {
       const m = r[ratioMonth];
-      const dev = (m.latest - m.p50) / m.p50 * 100;
+      const p50 = m.q10y?.p50 || m.p50;
+      const dev = (m.latest - p50) / p50 * 100;
       const y = 20 + i * 32;
       const midX = padL + (W - padL - padR) * 0.72;
-      const scale = 5.0; // px per 1%
-      const w = Math.min(Math.abs(dev) * scale, dev < 0 ? midX - padL : W - padR - midX);
+      const w = Math.min(Math.abs(dev) * 5.0, dev < 0 ? midX - padL : W - padR - midX);
       const x = dev < 0 ? midX - w : midX;
       return `
         <text x="${padL - 8}" y="${y + 12}" text-anchor="end" font-size="11" fill="${cText}">${r.key}</text>
@@ -351,71 +439,177 @@
     }).join('');
 
     return `
+      ${seg}
       <div class="seg">
         ${[['m01','01 合约'],['m05','05 合约'],['m09','09 合约']].map(([k, lbl]) => `
           <button class="${ratioMonth === k ? 'active' : ''}" onclick="window.__app.setRatioMonth('${k}')">${lbl}</button>
         `).join('')}
       </div>
-
       <div class="card">
         <div class="card-head">
           <span class="card-title">${mLabel} 合约最新相对 10 年 P50 偏离</span>
           <span class="xxs muted tabular">${esc(data.meta.cutoffs.ratios)}</span>
         </div>
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="五组比值偏离图">${rowsSvg}</svg>
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${rowsSvg}</svg>
       </div>
-
       <div class="card">
-        <div class="card-head">
-          <span class="card-title">五组比值统计明细（左滑查看更多）</span>
-        </div>
         <div class="table-wrap">
           <table>
-            <thead>
-              <tr>
-                <th class="sticky-col">组合</th>
-                <th class="tr-num">覆盖率</th>
-                <th class="tr-num">P50 中位</th>
-                <th class="tr-num">最新</th>
-                <th class="tr-num">偏离</th>
-              </tr>
-            </thead>
+            <thead><tr><th class="sticky-col">组合</th><th class="tr-num">最新</th><th class="tr-num">10年P50</th><th class="tr-num">偏离</th></tr></thead>
             <tbody>
               ${data.ratios.map(r => {
                 const m = r[ratioMonth];
-                const dev = (m.latest - m.p50) / m.p50 * 100;
-                return `
-                  <tr>
-                    <td class="sticky-col"><b>${esc(r.name)}</b> <span class="muted">${esc(r.key)}</span></td>
-                    <td class="tr-num tabular">${m.cov.toFixed(2)}%</td>
-                    <td class="tr-num tabular muted">${m.p50.toFixed(5)}</td>
-                    <td class="tr-num tabular"><b>${m.latest.toFixed(5)}</b></td>
-                    <td class="tr-num tabular ${dev < 0 ? 'neg' : 'pos'}">${dev >= 0 ? '+' : ''}${dev.toFixed(2)}%</td>
-                  </tr>
-                `;
+                const p50 = m.q10y?.p50 || m.p50;
+                const dev = (m.latest - p50) / p50 * 100;
+                return `<tr>
+                  <td class="sticky-col"><b>${esc(r.name)}</b> <span class="muted">${esc(r.key)}</span></td>
+                  <td class="tr-num tabular"><b>${m.latest.toFixed(4)}</b></td>
+                  <td class="tr-num tabular muted">${p50.toFixed(4)}</td>
+                  <td class="tr-num tabular ${dev<0?'neg':'pos'}">${dev>=0?'+':''}${dev.toFixed(2)}%</td>
+                </tr>`;
               }).join('')}
             </tbody>
           </table>
         </div>
       </div>
-
-      <div class="card">
-        <div class="card-title" style="margin-bottom:8px">口径说明</div>
-        <p class="xs muted" style="margin:0">近 10 年窗口配对同一交易日、同一交割月（01/05/09），剔除零成交观测。启用 GitHub Actions 后，脚本每日自动刷新各组合最新比值与最近 60 日曲线。</p>
-      </div>
     `;
   }
 
+  // ---- CYCLE 159 (3 Tabs: query / decomp / trades) ----
   function eval159(val, tier) {
     if (val < tier.p10) return { label: '极端低估 (<P10)', cls: 'chip-ok', text: `低于 P10（${tier.p10}）` };
-    if (val < tier.p25) return { label: '偏低区', cls: 'chip-primary', text: `位于 P10–P25（${tier.p10}–${tier.p25}）` };
-    if (val <= tier.p75) return { label: '常态合理区', cls: '', text: `位于核心区 P25–P75（中枢 ${tier.p50}）` };
-    if (val <= tier.p90) return { label: '偏高区', cls: 'chip-warn', text: `位于 P75–P90（${tier.p75}–${tier.p90}）` };
-    if (val <= tier.p95) return { label: '高位警戒', cls: 'chip-warn', text: `位于 P90–P95（${tier.p90}–${tier.p95}）` };
-    return { label: '极端高位 (>P95)', cls: 'chip-err', text: `高于 P95（${tier.p95}），历史均值回归概率高` };
+    if (val < tier.p25) return { label: '偏低区', cls: 'chip-primary', text: `P10–P25（${tier.p10}–${tier.p25}）` };
+    if (val <= tier.p75) return { label: '常态合理区', cls: '', text: `P25–P75（中枢 ${tier.p50}）` };
+    if (val <= tier.p90) return { label: '偏高区', cls: 'chip-warn', text: `P75–P90（${tier.p75}–${tier.p90}）` };
+    if (val <= tier.p95) return { label: '高位警戒', cls: 'chip-warn', text: `P90–P95（${tier.p90}–${tier.p95}）` };
+    return { label: '极端高位 (>P95)', cls: 'chip-err', text: `高于 P95（${tier.p95}）` };
   }
 
   function viewCycle159() {
+    const seg = `
+      <div class="seg">
+        <button class="${c159Tab==='query'?'active':''}" onclick="window.__app.set159Tab('query')">分位查询</button>
+        <button class="${c159Tab==='decomp'?'active':''}" onclick="window.__app.set159Tab('decomp')">30笔拆解</button>
+        <button class="${c159Tab==='trades'?'active':''}" onclick="window.__app.set159Tab('trades')">16笔分月</button>
+      </div>
+    `;
+    const rt = data.research.retest;
+    if (c159Tab === 'decomp') {
+      const s = rt.summary30;
+      return `
+        ${seg}
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">十年 30 次首次偏离：三种结局</span>
+            <span class="chip chip-err">均值 −1,443 元</span>
+          </div>
+          <div class="grid-3">
+            <div class="kpi-box"><div class="kpi-label">先回归</div><div class="kpi-val pos tabular">${s.firstRevert}</div><div class="kpi-sub tabular">均 +19,774</div></div>
+            <div class="kpi-box"><div class="kpi-label">先扩大</div><div class="kpi-val neg tabular">${s.firstExpand}</div><div class="kpi-sub tabular">均 −13,308</div></div>
+            <div class="kpi-box"><div class="kpi-label">均未触及</div><div class="kpi-val tabular">${s.timeout}</div><div class="kpi-sub tabular">均 −4,928</div></div>
+          </div>
+          <p class="xs muted" style="margin:10px 0 0;line-height:1.55">30 次中最终 18 次回归，但 <b>8 次先越过风险线</b>（中位用时 39 日），真正等得到的先回归仅 10 次（中位 9.5 日）。</p>
+        </div>
+
+        <div class="card">
+          <div class="card-title" style="margin-bottom:8px">分交割月表现</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>月</th><th class="tr-num">最终回归</th><th class="tr-num">先回归</th><th class="tr-num">回归天数</th><th class="tr-num">净均值元</th></tr></thead>
+              <tbody>
+                ${s.byMonth.map(m => `<tr>
+                  <td><b>${m.month}</b></td>
+                  <td class="tr-num tabular">${m.finalRevert}</td>
+                  <td class="tr-num tabular">${m.firstRevert}</td>
+                  <td class="tr-num tabular">${m.medDays}</td>
+                  <td class="tr-num tabular ${m.avgPnl>=0?'pos':'neg'}"><b>${fmtSign(m.avgPnl)}</b></td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" style="margin-bottom:8px">05 合约两侧：胜率相同，盈亏相反</div>
+          ${rt.asymmetry05.map(a => `
+            <div class="kpi-box" style="margin-bottom:8px">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <b>${esc(a.side)} · ${esc(a.action)}</b>
+                <span class="chip">先回归 ${a.firstRevert}</span>
+              </div>
+              <div class="xs tabular" style="margin-top:4px">
+                均值 <b class="${a.avgPnl>=0?'pos':'neg'}">${fmtSign(a.avgPnl)} 元</b> · 最差 <b class="neg">${fmtSign(a.worst)} 元</b>
+              </div>
+              ${a.note ? `<div class="xxs muted" style="margin-top:3px">${esc(a.note)}</div>` : ''}
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="card">
+          <div class="card-title" style="margin-bottom:8px">规则对照（16 笔含 2701）</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="sticky-col">规则</th><th class="tr-num">前15均</th><th class="tr-num">2701</th><th class="tr-num">16均</th><th class="tr-num">双倍成本</th></tr></thead>
+              <tbody>
+                ${rt.ruleCompare.map(rc => `<tr>
+                  <td class="sticky-col"><b>${esc(rc.rule)}</b></td>
+                  <td class="tr-num tabular ${rc.avg15>=0?'pos':'neg'}">${fmtSign(rc.avg15)}</td>
+                  <td class="tr-num tabular ${rc.pnl2701>=0?'pos':'neg'}">${fmtSign(rc.pnl2701)}</td>
+                  <td class="tr-num tabular ${rc.avg16>=0?'pos':'neg'}"><b>${fmtSign(rc.avg16)}</b></td>
+                  <td class="tr-num tabular ${rc.doubleCost>=0?'pos':'neg'}">${fmtSign(rc.doubleCost)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    if (c159Tab === 'trades') {
+      const maxAbs = 82000;
+      return `
+        ${seg}
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">分月策略 16 笔逐笔净额（元）</span>
+            <span class="chip chip-warn">2701 吞掉前15笔 76% 盈利</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            ${rt.monthlyTrades16.map(t => {
+              const pct = Math.min(100, Math.abs(t.pnl) / maxAbs * 100);
+              return `
+                <div style="display:grid;grid-template-columns:46px 38px 1fr 68px;align-items:center;gap:6px;font-size:12px">
+                  <b class="tabular">${t.c}</b>
+                  <span class="xxs muted">${t.dir}</span>
+                  <div class="bar-track"><div class="bar-fill" style="width:${Math.max(3,pct).toFixed(1)}%;background:var(${t.pnl>=0?'--ok':'--err'})"></div></div>
+                  <span class="tr-num tabular ${t.pnl>=0?'pos':'neg'}"><b>${fmtSign(t.pnl)}</b></span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" style="margin-bottom:8px">仓位预算对尾部亏损的影响（前 15 笔）</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>方式</th><th class="tr-num">预算</th><th class="tr-num">净均值</th><th class="tr-num">最差一笔</th></tr></thead>
+              <tbody>
+                ${rt.riskSizing.map(rs => `<tr>
+                  <td>${esc(rs.mode)}</td>
+                  <td class="tr-num tabular">${esc(rs.budget)}</td>
+                  <td class="tr-num tabular pos">${fmtSign(rs.avg)}</td>
+                  <td class="tr-num tabular neg">${fmtSign(rs.worst)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+          <p class="xxs muted" style="margin:8px 0 0">单日标准差无法限定整笔损失（2701 入场风险仅 4,186 元，持有后仍亏 27,189 元）。</p>
+        </div>
+      `;
+    }
+
+    // query tab
     const c = data.cycle159;
     const tier = c.tiers.find(t => t.id === c159Tier) || c.tiers[0];
     const info = eval159(c159Val, tier);
@@ -426,86 +620,401 @@
     const W = 340, H = 140, padL = 56, padR = 12;
     const minX = 1.22, maxX = 1.88;
     const xOf = v => padL + ((Math.max(minX, Math.min(maxX, v)) - minX) / (maxX - minX)) * (W - padL - padR);
-    const grid = [1.3, 1.45, 1.6, 1.75].map(t => `
-      <line x1="${xOf(t).toFixed(1)}" y1="18" x2="${xOf(t).toFixed(1)}" y2="${H-22}" stroke="${cGrid}" stroke-dasharray="3,3"/>
-      <text x="${xOf(t).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="11" fill="${cMuted}">${t.toFixed(2)}</text>
-    `).join('');
+    const grid = [1.3, 1.45, 1.6, 1.75].map(t => `<line x1="${xOf(t).toFixed(1)}" y1="18" x2="${xOf(t).toFixed(1)}" y2="${H-22}" stroke="${cGrid}" stroke-dasharray="3,3"/><text x="${xOf(t).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="11" fill="${cMuted}">${t.toFixed(2)}</text>`).join('');
     const bands = c.tiers.map((t, i) => {
       const y = 38 + i * 32;
-      return `
-        <text x="${padL-6}" y="${y+4}" text-anchor="end" font-size="11" fill="${cMuted}">${t.label}</text>
-        <line x1="${xOf(t.p10).toFixed(1)}" y1="${y}" x2="${xOf(t.p95).toFixed(1)}" y2="${y}" stroke="${cMuted}" stroke-width="2" opacity="0.5"/>
-        <rect x="${xOf(t.p25).toFixed(1)}" y="${y-8}" width="${(xOf(t.p75)-xOf(t.p25)).toFixed(1)}" height="16" rx="4" fill="${cPri}" opacity="${t.id===c159Tier?0.82:0.35}"/>
-        <line x1="${xOf(t.p50).toFixed(1)}" y1="${y-10}" x2="${xOf(t.p50).toFixed(1)}" y2="${y+10}" stroke="${cPri}" stroke-width="2.5"/>
-      `;
+      return `<text x="${padL-6}" y="${y+4}" text-anchor="end" font-size="11" fill="${cMuted}">${t.label}</text><line x1="${xOf(t.p10).toFixed(1)}" y1="${y}" x2="${xOf(t.p95).toFixed(1)}" y2="${y}" stroke="${cMuted}" stroke-width="2" opacity="0.5"/><rect x="${xOf(t.p25).toFixed(1)}" y="${y-8}" width="${(xOf(t.p75)-xOf(t.p25)).toFixed(1)}" height="16" rx="4" fill="${cPri}" opacity="${t.id===c159Tier?0.82:0.35}"/><line x1="${xOf(t.p50).toFixed(1)}" y1="${y-10}" x2="${xOf(t.p50).toFixed(1)}" y2="${y+10}" stroke="${cPri}" stroke-width="2.5"/>`;
     }).join('');
     const qx = xOf(c159Val);
 
     return `
+      ${seg}
       <div class="grid-2">
-        <div class="kpi-box">
-          <div class="kpi-label">${esc(c.currentContract)} 结算比值</div>
-          <div class="kpi-val tabular">${Number(c.currentRatio).toFixed(4)}</div>
-          <div class="kpi-sub tabular">${esc(c.currentDate)}</div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-label">近 20 日中位 / 05 中枢</div>
-          <div class="kpi-val tabular">${Number(c.median20d).toFixed(4)}</div>
-          <div class="kpi-sub tabular">中枢 ${Number(c.center05).toFixed(4)}</div>
-        </div>
+        <div class="kpi-box"><div class="kpi-label">${esc(c.currentContract)} 结算比值</div><div class="kpi-val tabular">${Number(c.currentRatio).toFixed(4)}</div><div class="kpi-sub tabular">${esc(c.currentDate)}</div></div>
+        <div class="kpi-box"><div class="kpi-label">近 20 日中位 / 05 中枢</div><div class="kpi-val tabular">${Number(c.median20d).toFixed(4)}</div><div class="kpi-sub tabular">中枢 ${Number(c.center05).toFixed(4)}</div></div>
       </div>
-
       <div class="card">
         <div class="card-title" style="margin-bottom:8px">按钢铁行业利润率查询分位</div>
         <div class="seg" style="margin-bottom:10px">
           ${c.tiers.map(t => `<button class="${c159Tier===t.id?'active':''}" onclick="window.__app.set159Tier('${t.id}')">${t.label}</button>`).join('')}
         </div>
         <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
-          <input id="c159-input" type="number" step="0.005" class="field tabular" value="${c159Val}" oninput="window.__app.on159Input(this.value)" />
+          <input type="number" step="0.005" class="field tabular" value="${c159Val}" oninput="window.__app.on159Input(this.value)" />
           <button class="btn btn-sm" onclick="window.__app.set159Val(${c.currentRatio})">现值</button>
           <button class="btn btn-sm" onclick="window.__app.set159Val(1.8)">1.80</button>
         </div>
         <div id="c159-out" class="kpi-box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
-          <span class="xs">${esc(info.text)}</span>
-          <span class="chip ${info.cls}">${esc(info.label)}</span>
+          <span class="xs">${esc(info.text)}</span><span class="chip ${info.cls}">${esc(info.label)}</span>
         </div>
         <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${grid}${bands}
           <line x1="${qx.toFixed(1)}" y1="14" x2="${qx.toFixed(1)}" y2="${H-22}" stroke="${cErr}" stroke-width="2" stroke-dasharray="4,2"/>
           <text x="${qx.toFixed(1)}" y="11" text-anchor="middle" font-size="11" fill="${cErr}">${Number(c159Val).toFixed(4)}</text>
         </svg>
       </div>
+    `;
+  }
 
-      <div class="card">
-        <div class="card-head">
-          <span class="card-title">1.80 高位交接复盘</span>
-          <span class="chip chip-ok">全段 5/5 回落</span>
+  // ---- NEW: GEN-3 MODEL (利润激励 -> 产业行为 -> 供需再平衡) ----
+  function computeG3Score() {
+    const g = g3Inputs;
+    const raw = 0.25 * g.incentive + 0.35 * g.behavior + 0.25 * g.rebalance + 0.15 * g.edge;
+    const penalty = g.counterHit ? 25 : 0;
+    const score = Math.max(0, Math.min(100, Math.round(raw - penalty)));
+    let verdict = '观察待确认', cls = 'chip-warn', desc = '三阶传导尚未形成闭环，仅做旁路记录。';
+    if (g.counterHit) {
+      verdict = '反证警示 / 暂缓'; cls = 'chip-err';
+      desc = '命中反证条件（如减产后库存反升或铁水续降），按 G3 硬规则不予放行。';
+    } else if (g.behavior < 50) {
+      verdict = '行为未兑现'; cls = 'chip-warn';
+      desc = '利润虽有激励，但尚未看到真减产/控采行为（防重演 2301）。';
+    } else if (score >= 70 && g.rebalance >= 55) {
+      verdict = '旁路达标 · 可记录'; cls = 'chip-ok';
+      desc = '激励、行为与供需确认三阶对齐，建议冻结记录进入 6 窗口前瞻考验。';
+    }
+    return { raw: Math.round(raw), penalty, score, verdict, cls, desc };
+  }
+
+  function g3OutHtml() {
+    const res = computeG3Score();
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <div>
+          <div class="xxs muted">G3 综合传导分（含反证惩罚 −${res.penalty}）</div>
+          <div class="tabular" style="font-size:32px;font-weight:750;line-height:1.1">${res.score}<span class="xs muted" style="font-weight:400"> / 100</span></div>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>交接合约</th><th>全段</th><th>接手后</th></tr></thead>
-            <tbody>
-              ${c.highEvents.map(e => `<tr><td class="tabular"><b>${esc(e.pair)}</b></td><td><span class="chip chip-ok">${esc(e.full)}</span></td><td><span class="chip ${e.post==='回落'?'chip-ok':'chip-warn'}">${esc(e.post)}</span></td></tr>`).join('')}
-            </tbody>
-          </table>
+        <span class="chip ${res.cls}">${esc(res.verdict)}</span>
+      </div>
+      <div class="bar-track" style="margin:8px 0"><div class="bar-fill" style="width:${res.score}%;background:${res.cls==='chip-ok'?'var(--ok)':res.cls==='chip-err'?'var(--err)':'var(--warn)'}"></div></div>
+      <div class="xs muted">${esc(res.desc)}</div>
+    `;
+  }
+
+  function viewGen3() {
+    const g3 = data.gen3Model;
+    return `
+      <div class="card" style="border-color:color-mix(in srgb, var(--primary) 40%, var(--border))">
+        <div class="card-head">
+          <span class="card-title">${esc(g3.name)}</span>
+          <span class="chip chip-primary">${esc(g3.version)}</span>
+        </div>
+        <p class="xs muted" style="margin:0;line-height:1.6">${esc(g3.coreThesis)}</p>
+      </div>
+
+      <!-- Interactive Gen-3 Scorer -->
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px">交互式 G3 门控评估器（默认 2705 现状）</div>
+        <div id="g3-out" class="kpi-box" style="margin-bottom:12px">${g3OutHtml()}</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <label class="fl"><span>S0 利润激励（权重 25%）：<b id="g3-l-inc" class="tabular">${g3Inputs.incentive}</b></span>
+            <input type="range" min="0" max="100" value="${g3Inputs.incentive}" oninput="window.__app.setG3('incentive',this.value)" />
+          </label>
+          <label class="fl"><span>S1 产业行为响应（权重 35%）：<b id="g3-l-beh" class="tabular">${g3Inputs.behavior}</b></span>
+            <input type="range" min="0" max="100" value="${g3Inputs.behavior}" oninput="window.__app.setG3('behavior',this.value)" />
+          </label>
+          <label class="fl"><span>S2 供需/基差确认（权重 25%）：<b id="g3-l-reb" class="tabular">${g3Inputs.rebalance}</b></span>
+            <input type="range" min="0" max="100" value="${g3Inputs.rebalance}" oninput="window.__app.setG3('rebalance',this.value)" />
+          </label>
+          <label class="fl"><span>S3 距离赔率/R-A-T（权重 15%）：<b id="g3-l-edg" class="tabular">${g3Inputs.edge}</b></span>
+            <input type="range" min="0" max="100" value="${g3Inputs.edge}" oninput="window.__app.setG3('edge',this.value)" />
+          </label>
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:8px 10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
+            <span>触发反证否决（如减产后库存反升/铁水续降）</span>
+            <input type="checkbox" ${g3Inputs.counterHit?'checked':''} onchange="window.__app.setG3Flag(this.checked)" style="width:18px;height:18px;accent-color:var(--err)" />
+          </label>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-primary" style="flex:1" onclick="window.__app.saveG3Log()">保存至 2705 旁路日志</button>
+            <button class="btn" onclick="window.__app.resetG3()">重置</button>
+          </div>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-title" style="margin-bottom:8px">15 次滚动检验 MAE（越低越好）</div>
-        <div style="display:flex;flex-direction:column;gap:8px">
-          ${c.mae.map((m, i) => `
-            <div>
-              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px">
-                <span>${esc(m.label)}</span><b class="tabular">${m.value.toFixed(4)}</b>
+      ${local.g3ShadowLog.length ? `
+        <div class="card">
+          <div class="card-title" style="margin-bottom:8px">本地旁路记录（t0 快照 · ${local.g3ShadowLog.length} 条）</div>
+          ${local.g3ShadowLog.slice(0, 5).map(l => `
+            <div class="kpi-box" style="margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <div class="xxs">
+                <b class="tabular">${esc(l.date)}</b> · 得分 <b>${l.score}</b>（S0:${l.inc}/S1:${l.beh}/S2:${l.reb}/S3:${l.edg}）${l.counter?' · <span class="neg">反证</span>':''}
               </div>
-              <div class="bar-track"><div class="bar-fill" style="width:${(m.value/0.075*100).toFixed(1)}%;background:var(${i===0?'--c2':i===1?'--c3':'--err'})"></div></div>
+              <span class="chip">${esc(l.verdict)}</span>
             </div>
           `).join('')}
+        </div>
+      ` : ''}
+
+      <!-- 3-Generation Comparison -->
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px">三代模型演进对比</div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          ${g3.generations.map(g => `
+            <div class="kpi-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <b>${esc(g.gen)} · ${esc(g.name)}</b>
+              </div>
+              <div class="xxs muted" style="margin-top:4px"><b>输入：</b>${esc(g.inputs)}</div>
+              <div class="xxs muted" style="margin-top:2px"><b>证据：</b>${esc(g.evidence)}</div>
+              <div class="xxs warn-text" style="margin-top:2px"><b>边界：</b>${esc(g.limitation)}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- 4 Stages -->
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px">G3 三阶传导＋赔率层结构</div>
+        ${g3.stages.map(s => `
+          <div class="kpi-box" style="margin-bottom:8px">
+            <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap">
+              <b>${esc(s.title)}</b><span class="xxs muted">${esc(s.timing)}</span>
+            </div>
+            <div class="xxs muted" style="margin:4px 0">${esc(s.desc)}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:4px">
+              ${s.metrics.map(m => `<span class="chip">${esc(m)}</span>`).join('')}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+
+      <!-- Inventory Quadrants -->
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px">四象限库存判别（取代单一厂库旬变）</div>
+        <div class="grid-2">
+          ${g3.quadrants.map(q => `
+            <div class="kpi-box">
+              <b class="xs">${esc(q.code)}</b>
+              <div class="xxs" style="color:var(--primary);margin:2px 0">${esc(q.cond)}</div>
+              <div class="xxs muted">${esc(q.meaning)}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- 2301 vs 2409 Counterexample -->
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px">${esc(g3.counterCase.title)}</div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th class="sticky-col">维度</th><th>2301 (失败)</th><th>2409 (成功)</th></tr></thead>
+            <tbody>
+              ${g3.counterCase.rows.map(r => `<tr>
+                <td class="sticky-col"><b>${esc(r.item)}</b></td>
+                <td style="white-space:normal;min-width:160px">${esc(r.c2301)}</td>
+                <td style="white-space:normal;min-width:160px">${esc(r.c2409)}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+        <p class="xs muted" style="margin:8px 0 0">${esc(g3.counterCase.lesson)}</p>
+      </div>
+
+      <!-- Promotion Criteria -->
+      <div class="card">
+        <div class="card-title" style="margin-bottom:6px">晋级实盘参考的硬标准</div>
+        <ul class="xs muted" style="margin:0;padding-left:18px;line-height:1.65">
+          ${g3.promotionCriteria.map(c => `<li>${esc(c)}</li>`).join('')}
+        </ul>
+      </div>
+    `;
+  }
+
+  // ---- NEW: CONDITIONAL REGRESSION REPORT (12 Windows) ----
+  function viewCondReg() {
+    const cr = data.research.conditional;
+    const seg = `
+      <div class="seg">
+        <button class="${condTab==='models'?'active':''}" onclick="window.__app.setCondTab('models')">11 方案与校准</button>
+        <button class="${condTab==='coke'?'active':''}" onclick="window.__app.setCondTab('coke')">吨焦盈亏 12 笔</button>
+        <button class="${condTab==='robust'?'active':''}" onclick="window.__app.setCondTab('robust')">换样本与改法</button>
+      </div>
+    `;
+
+    if (condTab === 'coke') {
+      return `
+        ${seg}
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">偏离方向 × 焦化盈亏（2×2）</span>
+            <span class="chip">Fisher p≈0.57</span>
+          </div>
+          <div class="grid-2">
+            ${cr.matrix2x2.map(m => `
+              <div class="kpi-box">
+                <div class="xs"><b>${esc(m.combo)}</b>（${m.n} 次）</div>
+                <div class="tabular ${m.pnl>=0?'pos':'neg'}" style="font-size:16px;font-weight:700;margin-top:2px">${fmtSign(m.pnl)} 元</div>
+                <div class="xxs muted">先回归 ${m.r}/${m.n} · 盈利 ${m.w}/${m.n}</div>
+                <div class="xxs muted" style="margin-top:2px">${esc(m.contracts)}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:8px">12 次煤焦比逐笔核对</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="sticky-col">合约</th><th class="tr-num">J/JM</th><th class="tr-num">Z</th><th class="tr-num">吨焦元</th><th>结局</th><th class="tr-num">净额元</th></tr></thead>
+              <tbody>
+                ${cr.cokeProfit12.map(x => `<tr>
+                  <td class="sticky-col tabular"><b>${esc(x.c)}</b></td>
+                  <td class="tr-num tabular">${x.ratio.toFixed(4)}</td>
+                  <td class="tr-num tabular">${fmtSign(x.z, 2)}</td>
+                  <td class="tr-num tabular">${x.cokeP===null?'待核':fmtSign(x.cokeP)}</td>
+                  <td><span class="chip ${x.out==='回归'?'chip-ok':x.out==='扩大'?'chip-err':'chip-warn'}">${esc(x.out)}</span></td>
+                  <td class="tr-num tabular ${x.pnl>=0?'pos':'neg'}"><b>${fmtSign(x.pnl)}</b></td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    if (condTab === 'robust') {
+      return `
+        ${seg}
+        <div class="card">
+          <div class="card-title" style="margin-bottom:8px">两种事后对照改法</div>
+          ${cr.fixes.map(f => `
+            <div class="kpi-box" style="margin-bottom:8px">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <b class="xs">${esc(f.name)}</b>
+                <span class="chip chip-primary tabular">${f.bpBefore} → ${f.bpAfter} bp</span>
+              </div>
+              <div class="xxs muted" style="margin-top:4px">${esc(f.note)}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:8px">换样本稳健性（每机会 bp）</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="sticky-col">范围</th><th class="tr-num">全做</th><th class="tr-num">市场</th><th class="tr-num">加利润</th><th class="tr-num">联合</th></tr></thead>
+              <tbody>
+                ${cr.robustness.map(r => `<tr>
+                  <td class="sticky-col"><b>${esc(r.scope)}</b></td>
+                  <td class="tr-num tabular ${r.all>=0?'pos':'neg'}">${fmtSign(r.all,2)}</td>
+                  <td class="tr-num tabular ${r.mkt>=0?'pos':'neg'}">${fmtSign(r.mkt,2)}</td>
+                  <td class="tr-num tabular ${r.prof>=0?'pos':'neg'}">${fmtSign(r.prof,2)}</td>
+                  <td class="tr-num tabular ${r.joint>=0?'pos':'neg'}">${fmtSign(r.joint,2)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // models + calibration SVG
+    const cMuted = cssVar('--muted', '#888');
+    const c1 = cssVar('--c1', '#3b82f6');
+    const c2 = cssVar('--c3', '#f59e0b');
+    const calSvg = cr.calibration.map((b, i) => {
+      const y = 16 + i * 36;
+      const wp = b.pred / 100 * 195;
+      const wa = b.actual / 100 * 195;
+      return `
+        <text x="58" y="${y+14}" text-anchor="end" font-size="11" fill="${cMuted}">${b.bucket}</text>
+        <rect x="66" y="${y+2}" width="${wp.toFixed(1)}" height="9" rx="3" fill="${c1}"/>
+        <text x="${66+wp+4}" y="${y+10}" font-size="10" fill="${cMuted}">预 ${b.pred}%</text>
+        <rect x="66" y="${y+14}" width="${wa.toFixed(1)}" height="9" rx="3" fill="${c2}"/>
+        <text x="${66+wa+4}" y="${y+22}" font-size="10" fill="${cMuted}">实 ${b.actual}%</text>
+      `;
+    }).join('');
+
+    return `
+      ${seg}
+      <div class="card">
+        <div class="grid-3">
+          <div class="kpi-box"><div class="kpi-label">先回归</div><div class="kpi-val pos tabular">${cr.outcomes.R}</div><div class="kpi-sub">/ 60 次</div></div>
+          <div class="kpi-box"><div class="kpi-label">先扩大</div><div class="kpi-val neg tabular">${cr.outcomes.A}</div><div class="kpi-sub">/ 60 次</div></div>
+          <div class="kpi-box"><div class="kpi-label">未触及</div><div class="kpi-val tabular">${cr.outcomes.T}</div><div class="kpi-sub">/ 60 次</div></div>
+        </div>
+        <p class="xs muted" style="margin:10px 0 0;line-height:1.55">${esc(cr.verdict)}</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">联合模型概率校准图（警惕过度自信）</span>
+          <span class="chip chip-err">75%+ 档仅 33.3%</span>
+        </div>
+        <svg viewBox="0 0 330 162" style="width:100%;height:auto">${calSvg}</svg>
+      </div>
+
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px">11 方案滚动回放（bp）</div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th class="sticky-col">方案</th><th class="tr-num">入选</th><th class="tr-num">先回归</th><th class="tr-num">Brier</th><th class="tr-num">每机会bp</th><th class="tr-num">双倍bp</th></tr></thead>
+            <tbody>
+              ${cr.strategies.map(st => `<tr>
+                <td class="sticky-col"><b>${esc(st.name)}</b></td>
+                <td class="tr-num tabular">${st.n}</td>
+                <td class="tr-num tabular">${st.r}</td>
+                <td class="tr-num tabular muted">${st.brier!==null?st.brier.toFixed(4):'—'}</td>
+                <td class="tr-num tabular ${st.bp>0?'pos':st.bp<0?'neg':''}"><b>${fmtSign(st.bp,2)}</b></td>
+                <td class="tr-num tabular ${st.bp2x>0?'pos':st.bp2x<0?'neg':''}">${fmtSign(st.bp2x,2)}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
         </div>
       </div>
     `;
   }
 
+  // ---- NEW: 2705 FORWARD OBSERVATION ----
+  function viewSnap2705() {
+    const s = data.research.snapshot2705;
+    const ms = s.mysteel;
+    const nt = data.research.conditional.nextThreshold;
+    return `
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">2705 冻结截面（${esc(s.asOf)}）</span>
+          <span class="chip chip-primary">门槛 ${nt.breakevenPct}%</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th class="sticky-col">比值</th><th class="tr-num">当前</th><th class="tr-num">9–11月中枢</th><th class="tr-num">偏离σ</th><th class="tr-num">12月分位</th><th>05历史</th></tr></thead>
+            <tbody>
+              ${s.ratios.map(r => `<tr>
+                <td class="sticky-col"><b>${esc(r.key)}</b></td>
+                <td class="tr-num tabular"><b>${r.val.toFixed(4)}</b></td>
+                <td class="tr-num tabular muted">${r.center.toFixed(4)}</td>
+                <td class="tr-num tabular ${Math.abs(r.z)>=1.5?'warn-text':''}">${fmtSign(r.z,2)}</td>
+                <td class="tr-num tabular">${r.decPct}%</td>
+                <td><span class="chip">${esc(r.histDir)}</span></td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+        ${s.live ? `<div class="xxs muted tabular" style="margin-top:8px">最新同步主力参考 (${esc(s.live.updatedAt)})：J ${s.live.prices.J} · JM ${s.live.prices.JM} · RB ${s.live.prices.RB} · I ${s.live.prices.I}</div>` : ''}
+      </div>
+
+      <div class="grid-2">
+        <div class="kpi-box"><div class="kpi-label">独立焦企吨焦利润</div><div class="kpi-val neg tabular">${ms.cokeProfitYuan} 元</div><div class="kpi-sub">前周 ${ms.cokeProfitPrev} · ${ms.cokeProfitDate}</div></div>
+        <div class="kpi-box"><div class="kpi-label">247 家日均铁水</div><div class="kpi-val tabular">${ms.hotMetal} 万吨</div><div class="kpi-sub neg">周减 ${Math.abs(ms.hotMetalWow)} · 盈利 ${ms.millProfitPct}%</div></div>
+        <div class="kpi-box"><div class="kpi-label">45 港进口矿库存</div><div class="kpi-val tabular">${ms.portOreInv.toLocaleString()} 万吨</div><div class="kpi-sub neg">周增 ${ms.portOreWow}</div></div>
+        <div class="kpi-box"><div class="kpi-label">下一窗口盈亏平衡率</div><div class="kpi-val tabular">${nt.breakevenPct}%</div><div class="kpi-sub">G +${nt.G} / L ${nt.L} bp</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px">近期产业事件（旁路记录）</div>
+        ${s.events.map(e => `<div class="kpi-box" style="margin-bottom:6px"><div class="xxs"><b>${esc(e.date)}</b> · ${esc(e.source)}</div><div class="xs muted" style="margin-top:2px">${esc(e.note)}</div></div>`).join('')}
+      </div>
+
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px">前瞻验证三条假设</div>
+        ${s.hypotheses.map(h => `
+          <div class="kpi-box" style="margin-bottom:8px">
+            <b class="xs">${esc(h.name)}</b>
+            <div class="xxs muted" style="margin-top:3px">验证：${esc(h.check)}</div>
+            <div class="xxs warn-text" style="margin-top:2px">反证：${esc(h.falsify)}</div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  // ---- CALCULATORS ----
   function calcRebarHtml() {
     const c = calcRebar;
     const coke = (c.coke * c.j) / c.yieldR;
@@ -531,12 +1040,13 @@
     const ratio = s.b ? s.a / s.b : 0;
     const v1 = s.a * u1 * s.la;
     const v2 = s.b * u2 * s.lb;
-    const ref = data.ratios.find(r => r.key === s.key)?.m05?.p50 || 1;
+    const ro = data.ratios.find(r => r.key === s.key);
+    const ref = ro?.m05?.q10y?.p50 || ro?.m05?.p50 || 1;
     const dev = (ratio - ref) / ref * 100;
     return `
       <div class="xxs muted">实时比值 · ${esc(s.key)}</div>
       <div class="tabular" style="font-size:30px;font-weight:750;margin:2px 0">${ratio.toFixed(4)}</div>
-      <div class="xs tabular ${dev < 0 ? 'neg' : 'pos'}">相对 05 P50 (${ref.toFixed(4)})：${dev >= 0 ? '+' : ''}${dev.toFixed(2)}%</div>
+      <div class="xs tabular ${dev < 0 ? 'neg' : 'pos'}">相对 05 十年 P50 (${ref.toFixed(4)})：${dev >= 0 ? '+' : ''}${dev.toFixed(2)}%</div>
       <div class="xs muted tabular" style="margin-top:8px">名义配比：${v1.toLocaleString()} vs ${v2.toLocaleString()} 元（${(v1/Math.max(1,v2)).toFixed(2)} : 1）</div>
     `;
   }
@@ -611,17 +1121,36 @@
     `;
   }
 
+  // ---- MORE ----
   function viewMore() {
+    const newItems = [
+      ['gen3', '第三代模型 · 利润→行为→供需', '交互式 G3 门控评估器 · 2301 vs 2409 · 晋级标准'],
+      ['condreg', '条件均值回归检验（12窗口）', '11方案回放 · 校准图 · 吨焦盈亏 2×2 · 稳健性'],
+      ['snap2705', '2705 前瞻观察站', '12-22 截面 · Mysteel 高频 · 3 条待验假设']
+    ];
     const items = [
       ['weekly', '产业周报', `盛达煤焦钢周报 · ${data.weekly.reportDate}`],
       ['rebar', '螺纹盘面利润与异常', '3 组复盘差额 + 2015 年均值差异核验'],
       ['estate', '地产与土地', `${data.estate.period} · 含本地最新月份补录`],
       ['workflow', '九步投研底稿', `已备 9/9 · 个人复核 ${reviewedCount()}/9`],
       ['notes', '研究笔记与证据', `本地保存 ${local.notes.length} 条记录`],
-      ['glossary', '合约规格与词典', '8 品种规格与 8 条核心术语'],
+      ['glossary', '合约规格与词典', '8 品种规格与 9 条核心术语'],
       ['sources', '数据自动更新状态', 'GitHub Actions / AKShare 源健康与备份']
     ];
     return `
+      <div class="xxs muted" style="padding:0 4px;font-weight:600">2026-12-23 研究升级</div>
+      <div class="list-group">
+        ${newItems.map(([id, title, sub]) => `
+          <button class="list-row" onclick="window.__app.go('${id}')">
+            <div class="list-main">
+              <div class="list-title" style="color:var(--primary)">${esc(title)}</div>
+              <div class="list-sub">${esc(sub)}</div>
+            </div>
+            <span class="chip chip-primary">新</span>
+          </button>
+        `).join('')}
+      </div>
+      <div class="xxs muted" style="padding:0 4px;font-weight:600">基础模块</div>
       <div class="list-group">
         ${items.map(([id, title, sub]) => `
           <button class="list-row" onclick="window.__app.go('${id}')">
@@ -633,33 +1162,14 @@
           </button>
         `).join('')}
       </div>
-
-      <div class="card card-tight" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-        <div class="xs muted">部署到 GitHub Pages 后，可通过 Safari / Chrome 安装到桌面。</div>
-        <button class="btn btn-sm" onclick="window.__app.showInstallGuide()">安装教程</button>
-      </div>
     `;
   }
 
   function viewWeekly() {
     const w = data.weekly;
     return `
-      <div class="card">
-        <div class="card-head">
-          <span class="card-title">${esc(w.title)}</span>
-          <span class="chip">${esc(w.reportDate)}</span>
-        </div>
-        <p class="xs muted" style="margin:0">${esc(w.summary)}</p>
-      </div>
-      <div class="grid-2">
-        ${w.metrics.map(m => `
-          <div class="card card-tight">
-            <div class="xxs muted">${esc(m.label)}</div>
-            <div class="tabular" style="font-size:17px;font-weight:700;margin-top:3px">${esc(m.value)}</div>
-            <div class="xxs ${m.tone==='pos'?'pos':m.tone==='neg'?'neg':'muted'}" style="margin-top:2px">${esc(m.wow)}</div>
-          </div>
-        `).join('')}
-      </div>
+      <div class="card"><div class="card-head"><span class="card-title">${esc(w.title)}</span><span class="chip">${esc(w.reportDate)}</span></div><p class="xs muted" style="margin:0">${esc(w.summary)}</p></div>
+      <div class="grid-2">${w.metrics.map(m => `<div class="card card-tight"><div class="xxs muted">${esc(m.label)}</div><div class="tabular" style="font-size:17px;font-weight:700;margin-top:3px">${esc(m.value)}</div><div class="xxs ${m.tone==='pos'?'pos':m.tone==='neg'?'neg':'muted'}" style="margin-top:2px">${esc(m.wow)}</div></div>`).join('')}</div>
     `;
   }
 
@@ -669,27 +1179,12 @@
       <div class="card">
         <div class="card-title">标准公式（元/吨钢）</div>
         <div class="kpi-box tabular" style="margin-top:8px;font-size:13px;font-weight:600">${esc(r.formula)}</div>
-        ${r.latest !== null ? `<div class="xs pos" style="margin-top:8px">最新主力连续试算：<b>${r.latest} 元/吨</b>（${esc(r.updatedAt)}）</div>` : ''}
+        ${r.latest !== null ? `<div class="xs ${r.latest<0?'neg':'pos'}" style="margin-top:8px">最新主力连续试算：<b>${r.latest} 元/吨</b>（${esc(r.updatedAt)}）</div>` : ''}
         <p class="xxs warn-text" style="margin:8px 0 0">${esc(r.note2015)}</p>
       </div>
       <div class="card">
         <div class="card-title" style="margin-bottom:8px">待核验历史复盘（3 组）</div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>区间</th><th class="tr-num">原表变动</th><th class="tr-num">复算</th><th class="tr-num">差额</th><th>状态</th></tr></thead>
-            <tbody>
-              ${r.anomalies.map(a => `
-                <tr>
-                  <td class="tabular">${esc(a.range)}</td>
-                  <td class="tr-num tabular">${a.orig}</td>
-                  <td class="tr-num tabular">${a.recalc}</td>
-                  <td class="tr-num tabular neg"><b>${a.diff}</b></td>
-                  <td><span class="chip chip-warn">${esc(a.status)}</span></td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
+        <div class="table-wrap"><table><thead><tr><th>区间</th><th class="tr-num">原表变动</th><th class="tr-num">复算</th><th class="tr-num">差额</th><th>状态</th></tr></thead><tbody>${r.anomalies.map(a => `<tr><td class="tabular">${esc(a.range)}</td><td class="tr-num tabular">${a.orig}</td><td class="tr-num tabular">${a.recalc}</td><td class="tr-num tabular neg"><b>${a.diff}</b></td><td><span class="chip chip-warn">${esc(a.status)}</span></td></tr>`).join('')}</tbody></table></div>
       </div>
     `;
   }
@@ -697,163 +1192,50 @@
   function viewEstate() {
     const list = [...local.extraEstate, ...data.estate.kpis];
     return `
-      <div class="grid-2">
-        ${list.map(k => `
-          <div class="card card-tight">
-            <div class="xxs muted">${esc(k.name)}</div>
-            <div style="display:flex;align-items:baseline;gap:4px;margin-top:3px;flex-wrap:wrap">
-              <span class="tabular" style="font-size:18px;font-weight:700">${esc(k.value)}</span>
-              <span class="xxs muted nowrap">${esc(k.unit)}</span>
-            </div>
-            <div class="xxs neg tabular" style="margin-top:2px">同比 ${esc(k.yoy)}% · ${esc(k.source)}</div>
-          </div>
-        `).join('')}
-      </div>
-      <div class="card">
-        <div class="card-title" style="margin-bottom:8px">本地补录最新月份</div>
-        <form onsubmit="window.__app.addEstate(event)" style="display:flex;flex-direction:column;gap:8px">
-          <div class="grid-2">
-            <input id="est-name" class="field" placeholder="指标名" value="房屋新开工面积" required />
-            <input id="est-val" class="field tabular" placeholder="累计值" required />
-            <input id="est-unit" class="field" value="万平方米" required />
-            <input id="est-yoy" class="field tabular" placeholder="同比数字 如 -23.1" required />
-          </div>
-          <button type="submit" class="btn btn-primary">保存到手机本地</button>
-        </form>
-      </div>
+      <div class="grid-2">${list.map(k => `<div class="card card-tight"><div class="xxs muted">${esc(k.name)}</div><div style="display:flex;align-items:baseline;gap:4px;margin-top:3px;flex-wrap:wrap"><span class="tabular" style="font-size:18px;font-weight:700">${esc(k.value)}</span><span class="xxs muted nowrap">${esc(k.unit)}</span></div><div class="xxs neg tabular" style="margin-top:2px">同比 ${esc(k.yoy)}% · ${esc(k.source)}</div></div>`).join('')}</div>
+      <div class="card"><div class="card-title" style="margin-bottom:8px">本地补录最新月份</div><form onsubmit="window.__app.addEstate(event)" style="display:flex;flex-direction:column;gap:8px"><div class="grid-2"><input id="est-name" class="field" placeholder="指标名" value="房屋新开工面积" required /><input id="est-val" class="field tabular" placeholder="累计值" required /><input id="est-unit" class="field" value="万平方米" required /><input id="est-yoy" class="field tabular" placeholder="同比数字 如 -23.1" required /></div><button type="submit" class="btn btn-primary">保存到手机本地</button></form></div>
     `;
   }
 
   function viewWorkflow() {
     return `
-      <div class="card card-tight" style="display:flex;justify-content:space-between;align-items:center">
-        <span class="xs muted">底稿已备 9/9 · 基准日 ${esc(data.meta.cutoffs.workflow)}</span>
-        <span class="chip chip-ok tabular">已复核 ${reviewedCount()}/9</span>
-      </div>
-      <div class="list-group">
-        ${WORKFLOW_STEPS.map(s => {
-          const ok = !!local.reviews[s.id];
-          return `
-            <button class="list-row" onclick="window.__app.toggleStep('${s.id}')">
-              <div class="list-main">
-                <div class="list-title">${s.id} · ${esc(s.title)}</div>
-                <div class="list-sub">${esc(s.desc)}</div>
-              </div>
-              <span class="chip ${ok?'chip-ok':''}">${ok?'✓ 已核':'待核'}</span>
-            </button>
-          `;
-        }).join('')}
-      </div>
+      <div class="card card-tight" style="display:flex;justify-content:space-between;align-items:center"><span class="xs muted">底稿已备 9/9 · 基准日 ${esc(data.meta.cutoffs.workflow)}</span><span class="chip chip-ok tabular">已复核 ${reviewedCount()}/9</span></div>
+      <div class="list-group">${WORKFLOW_STEPS.map(s => { const ok = !!local.reviews[s.id]; return `<button class="list-row" onclick="window.__app.toggleStep('${s.id}')"><div class="list-main"><div class="list-title">${s.id} · ${esc(s.title)}</div><div class="list-sub">${esc(s.desc)}</div></div><span class="chip ${ok?'chip-ok':''}">${ok?'✓ 已核':'待核'}</span></button>`; }).join('')}</div>
     `;
   }
 
   function viewNotes() {
     return `
-      <div class="card">
-        <form onsubmit="window.__app.addNote(event)" style="display:flex;flex-direction:column;gap:8px">
-          <input id="nt-title" class="field" placeholder="笔记标题" required />
-          <div class="grid-2">
-            <select id="nt-stance" class="field"><option>中性</option><option>偏多</option><option>偏空</option></select>
-            <button type="submit" class="btn btn-primary">新增本地笔记</button>
-          </div>
-          <textarea id="nt-body" class="field" rows="2" placeholder="记录核心论据或证伪条件…" required></textarea>
-        </form>
-      </div>
-      ${local.notes.map(n => `
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
-            <div style="font-weight:650">${esc(n.title)}</div>
-            <button class="btn btn-sm" onclick="window.__app.delNote('${n.id}')">删</button>
-          </div>
-          <div style="display:flex;gap:6px;align-items:center;margin:6px 0">
-            <span class="chip ${n.stance==='偏多'?'chip-ok':n.stance==='偏空'?'chip-err':''}">${esc(n.stance)}</span>
-            <span class="xxs muted tabular">${esc(n.date)}</span>
-          </div>
-          <p class="xs muted" style="margin:0">${esc(n.body)}</p>
-        </div>
-      `).join('')}
+      <div class="card"><form onsubmit="window.__app.addNote(event)" style="display:flex;flex-direction:column;gap:8px"><input id="nt-title" class="field" placeholder="笔记标题" required /><div class="grid-2"><select id="nt-stance" class="field"><option>中性</option><option>偏多</option><option>偏空</option></select><button type="submit" class="btn btn-primary">新增本地笔记</button></div><textarea id="nt-body" class="field" rows="2" placeholder="记录核心论据或证伪条件…" required></textarea></form></div>
+      ${local.notes.map(n => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="font-weight:650">${esc(n.title)}</div><button class="btn btn-sm" onclick="window.__app.delNote('${n.id}')">删</button></div><div style="display:flex;gap:6px;align-items:center;margin:6px 0"><span class="chip ${n.stance==='偏多'?'chip-ok':n.stance==='偏空'?'chip-err':''}">${esc(n.stance)}</span><span class="xxs muted tabular">${esc(n.date)}</span></div><p class="xs muted" style="margin:0">${esc(n.body)}</p></div>`).join('')}
     `;
   }
 
   function viewGlossary() {
     return `
-      <div class="card">
-        <div class="card-title" style="margin-bottom:8px">8 品种合约规格</div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th class="sticky-col">品种</th><th>代码</th><th>交易所</th><th class="tr-num">交易单位</th><th class="tr-num">最小跳</th></tr></thead>
-            <tbody>
-              ${data.contracts.map(c => `
-                <tr>
-                  <td class="sticky-col"><b>${esc(c.name)}</b></td>
-                  <td><span class="chip">${esc(c.code)}</span></td>
-                  <td>${esc(c.exchange)}</td>
-                  <td class="tr-num tabular">${c.lot} 吨/手</td>
-                  <td class="tr-num tabular">${c.tick} 元</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div class="list-group">
-        ${GLOSSARY.map(g => `
-          <div class="list-row" style="cursor:default;align-items:flex-start;flex-direction:column;gap:3px">
-            <div class="list-title">${esc(g.t)}</div>
-            <div class="list-sub">${esc(g.d)}</div>
-          </div>
-        `).join('')}
-      </div>
+      <div class="card"><div class="card-title" style="margin-bottom:8px">8 品种合约规格</div><div class="table-wrap"><table><thead><tr><th class="sticky-col">品种</th><th>代码</th><th>交易所</th><th class="tr-num">交易单位</th><th class="tr-num">最小跳</th></tr></thead><tbody>${data.contracts.map(c => `<tr><td class="sticky-col"><b>${esc(c.name)}</b></td><td><span class="chip">${esc(c.code)}</span></td><td>${esc(c.exchange)}</td><td class="tr-num tabular">${c.lot} 吨/手</td><td class="tr-num tabular">${c.tick} 元</td></tr>`).join('')}</tbody></table></div></div>
+      <div class="list-group">${GLOSSARY.map(g => `<div class="list-row" style="cursor:default;align-items:flex-start;flex-direction:column;gap:3px"><div class="list-title">${esc(g.t)}</div><div class="list-sub">${esc(g.d)}</div></div>`).join('')}</div>
     `;
   }
 
   function viewSources() {
     const s = data.meta.sources || {};
     return `
-      <div class="card">
-        <div class="card-title">自动更新状态</div>
-        <p class="xs muted" style="margin:6px 0 10px">${esc(data.meta.dataModeLabel)}</p>
-        <div class="xxs muted tabular">JSON 生成时间：${esc(data.meta.generatedAt)}</div>
-      </div>
-      <div class="list-group">
-        ${Object.entries(s).map(([k, v]) => `
-          <div class="list-row" style="cursor:default">
-            <div class="list-main">
-              <div class="list-title">${esc(k)}</div>
-              <div class="list-sub">${esc(v.note)} · ${esc(v.updatedAt || '—')}</div>
-            </div>
-            <span class="chip ${v.status==='live'||v.status==='verified'?'chip-ok':v.status==='stale'?'chip-err':'chip-warn'}">${esc(v.status)}</span>
-          </div>
-        `).join('')}
-      </div>
-      <div class="card" style="display:flex;flex-wrap:wrap;gap:8px">
-        <button class="btn btn-primary" onclick="window.__app.exportBackup()">导出本地笔记备份 JSON</button>
-        <button class="btn" onclick="window.__app.resetLocal()">重置本地数据</button>
-      </div>
+      <div class="card"><div class="card-title">自动更新状态</div><p class="xs muted" style="margin:6px 0 10px">${esc(data.meta.dataModeLabel)}</p><div class="xxs muted tabular">JSON 生成时间：${esc(data.meta.generatedAt)}</div></div>
+      <div class="list-group">${Object.entries(s).map(([k, v]) => `<div class="list-row" style="cursor:default"><div class="list-main"><div class="list-title">${esc(k)}</div><div class="list-sub">${esc(v.note)} · ${esc(v.updatedAt || '—')}</div></div><span class="chip ${v.status==='live'||v.status==='verified'?'chip-ok':v.status==='stale'?'chip-err':'chip-warn'}">${esc(v.status)}</span></div>`).join('')}</div>
+      <div class="card" style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn btn-primary" onclick="window.__app.exportBackup()">导出本地笔记与G3日志备份</button><button class="btn" onclick="window.__app.resetLocal()">重置本地数据</button></div>
     `;
   }
 
   // ---- Sheet ----
-  function openSheet(html) {
-    document.getElementById('sheet-panel').innerHTML = html;
-    document.getElementById('sheet-backdrop').classList.remove('hidden');
-  }
-  function closeSheet() {
-    document.getElementById('sheet-backdrop').classList.add('hidden');
-  }
+  function openSheet(html) { document.getElementById('sheet-panel').innerHTML = html; document.getElementById('sheet-backdrop').classList.remove('hidden'); }
+  function closeSheet() { document.getElementById('sheet-backdrop').classList.add('hidden'); }
 
   function showInstallGuide() {
     const tip = isIos()
-      ? '在 iPhone Safari 打开本页面 → 点击底部「分享」按钮 ↑ → 选择「添加到主屏幕」→ 点击右上角「添加」，即可全屏使用。'
-      : '在 Android Chrome / Edge 打开本页面 → 点击右上角菜单 ⋮ → 选择「安装应用」或「添加到主屏幕」，即可作为独立 App 启动。';
-    openSheet(`
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <b style="font-size:16px">安装到手机主屏幕</b>
-        <button class="btn btn-sm" onclick="window.__app.closeSheet()">关闭</button>
-      </div>
-      <p class="xs muted" style="margin:0 0 12px;line-height:1.6">${tip}</p>
-      <p class="xxs muted" style="margin:0">提示：安装后每次打开会在后台自动检查最新 <code>data/latest.json</code>，无网时仍可使用缓存与计算器。</p>
-    `);
+      ? '在 iPhone Safari 打开本页面 → 点底部「分享」↑ → 选「添加到主屏幕」→ 点「添加」。'
+      : '在 Android Chrome / Edge 打开本页面 → 点右上角菜单 ⋮ → 选「安装应用」或「添加到主屏幕」。';
+    openSheet(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:16px">安装到手机主屏幕</b><button class="btn btn-sm" onclick="window.__app.closeSheet()">关闭</button></div><p class="xs muted" style="margin:0;line-height:1.6">${tip}</p>`);
   }
 
   async function triggerInstall() {
@@ -867,19 +1249,46 @@
     showInstallGuide();
   }
 
-  // ---- Public API for inline handlers ----
+  // ---- Public Handlers ----
   window.__app = {
     go, closeSheet, showInstallGuide, triggerInstall,
     dismissInstall() { local.installDismissed = true; saveLocal(); render(); },
+    setRatioTab(t) { ratioTab = t; render(); },
     setRatioMonth(m) { ratioMonth = m; render(); },
+    set159Tab(t) { c159Tab = t; render(); },
     set159Tier(t) { c159Tier = t; render(); },
     set159Val(v) { c159Val = Number(v); render(); },
     on159Input(v) {
-      c159Val = parseFloat(v) || 1.4415;
+      c159Val = parseFloat(v) || 1.4444;
       const tier = data.cycle159.tiers.find(t => t.id === c159Tier) || data.cycle159.tiers[0];
       const info = eval159(c159Val, tier);
       const out = document.getElementById('c159-out');
       if (out) out.innerHTML = `<span class="xs">${esc(info.text)}</span><span class="chip ${info.cls}">${esc(info.label)}</span>`;
+    },
+    setCondTab(t) { condTab = t; render(); },
+    setG3(k, v) {
+      g3Inputs[k] = Number(v) || 0;
+      const idMap = { incentive: 'g3-l-inc', behavior: 'g3-l-beh', rebalance: 'g3-l-reb', edge: 'g3-l-edg' };
+      const lbl = document.getElementById(idMap[k]); if (lbl) lbl.textContent = g3Inputs[k];
+      const out = document.getElementById('g3-out'); if (out) out.innerHTML = g3OutHtml();
+    },
+    setG3Flag(checked) {
+      g3Inputs.counterHit = !!checked;
+      const out = document.getElementById('g3-out'); if (out) out.innerHTML = g3OutHtml();
+    },
+    saveG3Log() {
+      const res = computeG3Score();
+      local.g3ShadowLog.unshift({
+        date: new Date().toISOString().slice(0, 10),
+        score: res.score, verdict: res.verdict,
+        inc: g3Inputs.incentive, beh: g3Inputs.behavior, reb: g3Inputs.rebalance, edg: g3Inputs.edge, counter: g3Inputs.counterHit
+      });
+      saveLocal(); render(); toast('已保存至 2705 旁路日志');
+    },
+    resetG3() {
+      const dft = data?.gen3Model?.current2705Assessment?.defaults;
+      if (dft) g3Inputs = { ...dft };
+      render();
     },
     setCalcTab(t) { calcTab = t; render(); },
     setRebar(k, v) {
@@ -893,46 +1302,28 @@
     toggleStep(id) { local.reviews[id] = !local.reviews[id]; saveLocal(); render(); toast(`步骤 ${id} 已${local.reviews[id]?'复核':'取消'}`); },
     addNote(e) {
       e.preventDefault();
-      local.notes.unshift({
-        id: 'n-' + Date.now(),
-        date: new Date().toISOString().slice(0, 10),
-        title: document.getElementById('nt-title').value.trim(),
-        stance: document.getElementById('nt-stance').value,
-        body: document.getElementById('nt-body').value.trim()
-      });
+      local.notes.unshift({ id: 'n-' + Date.now(), date: new Date().toISOString().slice(0, 10), title: document.getElementById('nt-title').value.trim(), stance: document.getElementById('nt-stance').value, body: document.getElementById('nt-body').value.trim() });
       saveLocal(); render(); toast('已保存笔记');
     },
     delNote(id) { local.notes = local.notes.filter(n => n.id !== id); saveLocal(); render(); toast('已删除'); },
     addEstate(e) {
       e.preventDefault();
-      local.extraEstate.unshift({
-        name: document.getElementById('est-name').value.trim(),
-        value: document.getElementById('est-val').value.trim(),
-        unit: document.getElementById('est-unit').value.trim(),
-        yoy: document.getElementById('est-yoy').value.trim(),
-        source: '本地补录'
-      });
+      local.extraEstate.unshift({ name: document.getElementById('est-name').value.trim(), value: document.getElementById('est-val').value.trim(), unit: document.getElementById('est-unit').value.trim(), yoy: document.getElementById('est-yoy').value.trim(), source: '本地补录' });
       saveLocal(); render(); toast('已保存本地补录');
     },
     exportBackup() {
       const blob = new Blob([JSON.stringify(local, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'futures-pwa-backup.json';
-      a.click();
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'futures-pwa-backup.json'; a.click();
       toast('已导出备份 JSON');
     },
     resetLocal() {
-      if (!confirm('确认清空本地笔记与复核记录？')) return;
-      localStorage.removeItem(STORAGE_KEY);
-      local = structuredClone(DEFAULT_LOCAL);
-      applyTheme(); render(); toast('已重置本地数据');
+      if (!confirm('确认清空本地笔记、复核与 G3 旁路日志？')) return;
+      localStorage.removeItem(STORAGE_KEY); local = structuredClone(DEFAULT_LOCAL); applyTheme(); render(); toast('已重置本地数据');
     }
   };
 
-  // ---- Events & Boot ----
   document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => go(btn.dataset.tab)));
-  document.getElementById('btn-back').addEventListener('click', () => go('more'));
+  document.getElementById('btn-back').addEventListener('click', () => go(MAIN_TABS.has(route) ? 'overview' : 'more'));
   document.getElementById('btn-refresh').addEventListener('click', () => fetchData(true));
   document.getElementById('btn-theme').addEventListener('click', toggleTheme);
   document.getElementById('sheet-backdrop').addEventListener('click', (e) => { if (e.target.id === 'sheet-backdrop') closeSheet(); });

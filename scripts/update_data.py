@@ -261,6 +261,26 @@ def update_dataset(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
             data["rebarProfit"]["history"] = hist
             logs.append(f"[OK] 螺纹盘面利润 {hist[-1]['d']} = {hist[-1]['v']} 元/吨")
 
+    # 4.5 同步第三代模型旁路观察的最新合约价格（不覆盖冻结的研究快照）
+    if "research" in data and "snapshot2705" in data["research"]:
+        snap = data["research"]["snapshot2705"]
+        live_px = {}
+        for code in ("J", "JM", "RB", "I"):
+            if code in main_series_map and main_series_map[code]:
+                live_px[code] = round(main_series_map[code][-1][1], 2)
+        if len(live_px) == 4:
+            snap["live"] = {
+                "updatedAt": latest_date,
+                "prices": live_px,
+                "ratios": {
+                    "J/JM": round(live_px["J"] / live_px["JM"], 4) if live_px["JM"] > 0 else None,
+                    "RB/JM": round(live_px["RB"] / live_px["JM"], 4) if live_px["JM"] > 0 else None,
+                    "RB/J": round(live_px["RB"] / live_px["J"], 4) if live_px["J"] > 0 else None,
+                    "RB/I": round(live_px["RB"] / live_px["I"], 4) if live_px["I"] > 0 else None,
+                    "J/I": round(live_px["J"] / live_px["I"], 4) if live_px["I"] > 0 else None,
+                },
+            }
+
     # 5. 更新元数据时间戳
     meta = data.setdefault("meta", {})
     meta["generatedAt"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
