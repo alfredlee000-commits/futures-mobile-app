@@ -1,0 +1,132 @@
+{
+  "meta": {
+    "appVersion": "1.0.0",
+    "generatedAt": "2026-12-22T18:00:00Z",
+    "dataMode": "baseline",
+    "dataModeLabel": "初始核实基准（部署 GitHub Actions 后每日盘后自动更新）",
+    "cutoffs": {
+      "market": "2026-12-09",
+      "ratios": "2026-11-13",
+      "weekly": "2026-11-08",
+      "estate": "2026-09-30",
+      "workflow": "2026-11-09"
+    },
+    "sources": {
+      "futures_main": { "status": "baseline", "updatedAt": "2026-11-13", "note": "待首次 GitHub Actions 运行 AKShare 拉取" },
+      "cycle159": { "status": "baseline", "updatedAt": "2026-12-09", "note": "2705 结算比值 1.4415" },
+      "estate_nbs": { "status": "verified", "updatedAt": "2026-09-30", "note": "国家统计局 / 财政部 2026 年 1–9 月累计" },
+      "weekly": { "status": "verified", "updatedAt": "2026-11-08", "note": "盛达期货煤焦钢周报摘要" }
+    }
+  },
+  "contracts": [
+    { "code": "JM", "name": "焦煤", "exchange": "DCE", "lot": 60, "tick": 0.5, "group": "煤焦", "contract": "JM2705", "price": 1284.77, "prevPrice": null, "changePct": null, "volume": null, "openInterest": null, "updatedAt": "2026-12-09", "history": [] },
+    { "code": "J", "name": "焦炭", "exchange": "DCE", "lot": 100, "tick": 0.5, "group": "煤焦", "contract": "J2705", "price": 1852.0, "prevPrice": null, "changePct": null, "volume": null, "openInterest": null, "updatedAt": "2026-12-09", "history": [] },
+    { "code": "I", "name": "铁矿石", "exchange": "DCE", "lot": 100, "tick": 0.5, "group": "钢矿", "contract": "I2705", "price": null, "prevPrice": null, "changePct": null, "volume": null, "openInterest": null, "updatedAt": "2026-11-13", "history": [] },
+    { "code": "RB", "name": "螺纹钢", "exchange": "SHFE", "lot": 10, "tick": 1.0, "group": "钢矿", "contract": "RB2705", "price": null, "prevPrice": null, "changePct": null, "volume": null, "openInterest": null, "updatedAt": "2026-11-12", "history": [] },
+    { "code": "HC", "name": "热轧卷板", "exchange": "SHFE", "lot": 10, "tick": 1.0, "group": "钢矿", "contract": "HC2705", "price": null, "prevPrice": null, "changePct": null, "volume": null, "openInterest": null, "updatedAt": "2026-11-12", "history": [] },
+    { "code": "FG", "name": "浮法玻璃", "exchange": "CZCE", "lot": 20, "tick": 1.0, "group": "建材", "contract": "FG705", "price": null, "prevPrice": null, "changePct": null, "volume": null, "openInterest": null, "updatedAt": "2026-11-13", "history": [] },
+    { "code": "SA", "name": "纯碱", "exchange": "CZCE", "lot": 20, "tick": 1.0, "group": "建材", "contract": "SA705", "price": null, "prevPrice": null, "changePct": null, "volume": null, "openInterest": null, "updatedAt": "2026-11-13", "history": [] },
+    { "code": "V", "name": "PVC", "exchange": "DCE", "lot": 5, "tick": 1.0, "group": "化工", "contract": "V2705", "price": null, "prevPrice": null, "changePct": null, "volume": null, "openInterest": null, "updatedAt": "2026-11-13", "history": [] }
+  ],
+  "ratios": [
+    {
+      "key": "J/JM", "name": "煤焦比", "formula": "焦炭 ÷ 焦煤",
+      "m01": { "cov": 89.72, "p50": 1.47135, "latest": 1.37662, "p10": 1.30, "p90": 1.66 },
+      "m05": { "cov": 89.80, "p50": 1.49117, "latest": 1.41266, "p10": 1.30, "p90": 1.66 },
+      "m09": { "cov": 89.22, "p50": 1.49354, "latest": 1.40133, "p10": 1.30, "p90": 1.66 },
+      "history": []
+    },
+    {
+      "key": "RB/JM", "name": "螺纹焦煤比", "formula": "螺纹钢 ÷ 焦煤",
+      "m01": { "cov": 90.05, "p50": 2.65216, "latest": 2.17510 },
+      "m05": { "cov": 89.96, "p50": 2.69278, "latest": 2.30076 },
+      "m09": { "cov": 89.63, "p50": 2.67555, "latest": 2.27955 },
+      "history": []
+    },
+    {
+      "key": "RB/J", "name": "螺纹焦炭比", "formula": "螺纹钢 ÷ 焦炭",
+      "m01": { "cov": 89.76, "p50": 1.72672, "latest": 1.56722 },
+      "m05": { "cov": 89.92, "p50": 1.74723, "latest": 1.63911 },
+      "m09": { "cov": 88.98, "p50": 1.77984, "latest": 1.62394 },
+      "history": []
+    },
+    {
+      "key": "RB/I", "name": "螺纹铁矿比", "formula": "螺纹钢 ÷ 铁矿石",
+      "m01": { "cov": 90.17, "p50": 5.12197, "latest": 4.50371 },
+      "m05": { "cov": 90.17, "p50": 5.17701, "latest": 4.57272 },
+      "m09": { "cov": 89.76, "p50": 5.06004, "latest": 4.69885 },
+      "history": []
+    },
+    {
+      "key": "J/I", "name": "焦炭铁矿比", "formula": "焦炭 ÷ 铁矿石",
+      "m01": { "cov": 89.84, "p50": 2.92093, "latest": 2.92687 },
+      "m05": { "cov": 90.00, "p50": 2.91183, "latest": 2.82424 },
+      "m09": { "cov": 89.35, "p50": 2.89360, "latest": 2.92544 },
+      "history": []
+    }
+  ],
+  "cycle159": {
+    "currentContract": "2705",
+    "currentDate": "2026-12-09",
+    "currentRatio": 1.4415,
+    "frontContract": "2701",
+    "frontRatio": 1.4509,
+    "median20d": 1.4339,
+    "center05": 1.4202,
+    "center05P10": 1.2924,
+    "center05P90": 1.4949,
+    "tiers": [
+      { "id": "low", "label": "低于 1%", "periods": 10, "p10": 1.295, "p25": 1.342, "p50": 1.442, "p75": 1.517, "p90": 1.565, "p95": 1.585 },
+      { "id": "mid", "label": "1%–4%", "periods": 11, "p10": 1.283, "p25": 1.348, "p50": 1.449, "p75": 1.571, "p90": 1.668, "p95": 1.718 },
+      { "id": "high", "label": "≥ 4%", "periods": 9, "p10": 1.381, "p25": 1.505, "p50": 1.582, "p75": 1.680, "p90": 1.753, "p95": 1.800 }
+    ],
+    "mae": [
+      { "label": "沿用 20 日中位数", "value": 0.0562 },
+      { "label": "价格校正模型", "value": 0.0656 },
+      { "label": "加行业利润率", "value": 0.0670 }
+    ],
+    "highEvents": [
+      { "pair": "1809→1901", "full": "回落", "post": "回落" },
+      { "pair": "1901→1905", "full": "回落", "post": "回落" },
+      { "pair": "2101→2105", "full": "回落", "post": "回落" },
+      { "pair": "2505→2509", "full": "回落", "post": "待核" },
+      { "pair": "2509→2601", "full": "回落", "post": "待核" }
+    ]
+  },
+  "weekly": {
+    "title": "盛达期货煤焦钢周报",
+    "reportDate": "2026-11-08",
+    "dataCutoff": "2026-11-06",
+    "summary": "焦企利润回升至 -9 元/吨但铁水下行；五大材延续去库（-24.96 万吨），周表需下降 10.92 万吨；关注焦炭近月升水持续性。",
+    "metrics": [
+      { "label": "煤焦比 J/JM", "value": "1.3702", "wow": "+0.0272", "tone": "pos" },
+      { "label": "日均铁水产量", "value": "230.69 万吨/日", "wow": "-1.18", "tone": "neg" },
+      { "label": "五大材总库存", "value": "1,379.82 万吨", "wow": "-24.96", "tone": "pos" },
+      { "label": "周表需变动", "value": "-10.92 万吨", "wow": "走弱", "tone": "neg" },
+      { "label": "焦企利润", "value": "-9 元/吨", "wow": "回升", "tone": "neutral" },
+      { "label": "地产用钢累计", "value": "-23.69%", "wow": "1–9月", "tone": "neg" }
+    ]
+  },
+  "rebarProfit": {
+    "formula": "RB − (0.5 × J + 1.6 × I) ÷ 0.9 − 900",
+    "latest": null,
+    "updatedAt": null,
+    "anomalies": [
+      { "range": "2024-06-11~2026-07-02", "orig": -163, "net": -55, "diff": -108, "recalc": -163, "status": "待核 · 日期及螺纹" },
+      { "range": "2025-09-01~2025-11-05", "orig": -196, "net": -144, "diff": -52, "recalc": -144.39, "status": "待核 · 折算差异" },
+      { "range": "2025-11-05~2025-11-28", "orig": 119, "net": 153, "diff": -34, "recalc": 153.17, "status": "待核 · 折算差异" }
+    ],
+    "note2015": "2015 年原表利润 55 元/吨，按同表均价代入公式复算 226.44 元/吨（保留待核）"
+  },
+  "estate": {
+    "period": "2026年1–9月累计",
+    "updatedAt": "2026-09-30",
+    "kpis": [
+      { "name": "房屋新开工面积", "value": "34,031", "unit": "万平方米", "yoy": -24.9, "source": "国家统计局" },
+      { "name": "房屋竣工面积", "value": "23,271", "unit": "万平方米", "yoy": -25.1, "source": "国家统计局" },
+      { "name": "商品房销售面积", "value": "56,483", "unit": "万平方米", "yoy": -13.2, "source": "国家统计局" },
+      { "name": "房地产开发投资", "value": "53,364", "unit": "亿元", "yoy": -20.6, "source": "国家统计局" },
+      { "name": "土地出让收入", "value": "16,087", "unit": "亿元", "yoy": -27.9, "source": "财政部" }
+    ]
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "期货投研知识库",
+  "short_name": "期货知识库",
+  "description": "黑色系与地产链移动端投研 PWA：每日盘后自动更新主力报价、五组比值、煤焦比 159 循环、螺纹盘面利润与宏观指标。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "黑色五组比值",
+      "short_name": "比值",
+      "url": "./#ratios"
+    },
+    {
+      "name": "煤焦比 159",
+      "short_name": "159",
+      "url": "./#cycle159"
+    },
+    {
+      "name": "投研计算器",
+      "short_name": "计算器",
+      "url": "./#calc"
+    }
+  ]
+}
