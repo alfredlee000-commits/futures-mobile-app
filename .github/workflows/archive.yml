@@ -1,0 +1,32 @@
+name: Backfill fixed contract closes
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/collect_closes.py', '.github/workflows/archive.yml']
+permissions:
+  contents: write
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: false
+jobs:
+  archive:
+    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r scripts/requirements.txt
+      - run: python -u scripts/collect_closes.py --backfill
+      - run: |
+          git add data/closes
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "data: refresh fixed closes and exchange comparison"
+            git push
+          fi
