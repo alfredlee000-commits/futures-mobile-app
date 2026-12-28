@@ -1,0 +1,81 @@
+name: Gen-3 Public Data & Rolling Backtest
+
+on:
+  schedule:
+    # 每周六 北京时间 10:00 自动重算公开代理回测与 CSV 归档
+    - cron: '0 2 * * 6'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'data/coke_weekly.csv'
+      - 'scripts/fetch_and_backtest_gen3.py'
+      - '.github/workflows/backtest-gen3.yml'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: false
+
+jobs:
+  backtest-gen3:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r scripts/requirements.txt
+
+      - name: Fetch real 2022-2026 public CSVs & run Gen-3 backtest
+        run: python3 scripts/fetch_and_backtest_gen3.py
+
+      - name: Commit generated CSV & backtest JSON
+        run: |
+          git add public/data/j_jm_daily_2022_2026.csv public/data/j_jm_spot_basis_2022_2026.csv public/data/gen3_backtest.json public/data/latest.json 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "data: update Gen-3 public CSVs & rolling backtest $(date -u +'%Y-%m-%d')"
+            git pull --rebase origin main
+            git push
+          fi
+
+  deploy-pages:
+    needs: backtest-gen3
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout latest main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload public directory
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './public'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

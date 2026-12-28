@@ -689,6 +689,77 @@
     `;
   }
 
+  function renderG3BacktestCard() {
+    const lb = data?.gen3Model?.liveBacktest;
+    const bt = lb?.publicProxyBacktest;
+    const wStatus = lb?.weeklyCsvStatus;
+    const csvEval = local.g3CsvEval;
+
+    return `
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">真实数据回测 & CSV 补录通道</span>
+          <span class="chip ${bt ? 'chip-ok' : 'chip-warn'}">${bt ? '公开代理已实测' : '待 Actions 拉取'}</span>
+        </div>
+        <p class="xxs muted" style="margin:0 0 10px;line-height:1.55">
+          说明：Mysteel/Wind 连续周度「焦企开工率 / 焦炭总库存」属付费专有数据，<b>绝不伪造</b>。本卡片展示 ① GitHub Actions 实拉的 <b>2022–2026 公开日线＋期现代理回测</b>，以及 ② 供你直接导入自有 CSV 完成完整 S1/S2 回测的通道。
+        </p>
+
+        ${bt ? `
+          <div class="xxs muted tabular" style="margin-bottom:6px">样本：${esc(bt.window)}（${bt.tradingDays} 交易日 · ${bt.eventCount} 次 |Z|≥1.5 事件 · 扣 4bp 成本）</div>
+          <div class="table-wrap" style="margin-bottom:10px">
+            <table>
+              <thead><tr><th class="sticky-col">方案（J0/JM0 代理）</th><th class="tr-num">笔数</th><th class="tr-num">先回归</th><th class="tr-num">胜率</th><th class="tr-num">均bp</th></tr></thead>
+              <tbody>
+                ${(bt.summaries || []).map(s => `
+                  <tr>
+                    <td class="sticky-col"><b>${esc(s.name)}</b></td>
+                    <td class="tr-num tabular">${s.n}</td>
+                    <td class="tr-num tabular">${s.revertRate ?? 0}%</td>
+                    <td class="tr-num tabular">${s.winRate}%</td>
+                    <td class="tr-num tabular ${s.avgBp>=0?'pos':'neg'}"><b>${fmtSign(s.avgBp, 1)}</b></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : `<div class="kpi-box xxs muted" style="margin-bottom:10px">正在等待首次 Gen-3 公开因子拉取任务完成（运行 <code>backtest-gen3.yml</code> 后自动呈现）。</div>`}
+
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+          <a class="btn btn-sm" href="./data/coke_weekly_template.csv" download="coke_weekly_template.csv">下载周度模板 CSV</a>
+          ${lb?.csvFiles?.daily ? `<a class="btn btn-sm" href="${esc(lb.csvFiles.daily)}" download="j_jm_daily_2022_2026.csv">下载 2022–2026 真实日线 CSV</a>` : ''}
+          ${lb?.csvFiles?.basis ? `<a class="btn btn-sm" href="${esc(lb.csvFiles.basis)}" download="j_jm_spot_basis_2022_2026.csv">下载真实基差 CSV</a>` : ''}
+          <label class="btn btn-primary btn-sm" style="cursor:pointer">
+            上传周度 CSV 立即回测
+            <input type="file" accept=".csv,text/csv" style="display:none" onchange="window.__app.uploadG3WeeklyCsv(this)" />
+          </label>
+        </div>
+
+        ${csvEval ? `
+          <div class="kpi-box" style="margin-top:6px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
+              <b class="xs">本地 CSV 完整回测：${esc(csvEval.fileName)}</b>
+              <button class="btn btn-sm" onclick="window.__app.clearG3CsvEval()">清除</button>
+            </div>
+            <div class="xxs muted">共 ${csvEval.totalRows} 行 · 严格防未来匹配 <b>${csvEval.matched}/12</b> 个报告事件</div>
+            <div class="grid-2" style="margin-top:6px">
+              <div class="xxs"><b>S1/S2 对齐组</b>：${csvEval.aligned.r}/${csvEval.aligned.n} 回归 · <span class="${csvEval.aligned.pnl>=0?'pos':'neg'}">${fmtSign(csvEval.aligned.pnl)} 元</span></div>
+              <div class="xxs"><b>错配组</b>：${csvEval.misaligned.r}/${csvEval.misaligned.n} 回归 · <span class="${csvEval.misaligned.pnl>=0?'pos':'neg'}">${fmtSign(csvEval.misaligned.pnl)} 元</span></div>
+            </div>
+          </div>
+        ` : (wStatus?.aligned ? `
+          <div class="kpi-box" style="margin-top:6px">
+            <b class="xs">仓库周度 CSV（data/coke_weekly.csv）已生效</b>
+            <div class="grid-2" style="margin-top:6px">
+              <div class="xxs"><b>对齐组</b>：${wStatus.aligned.r}/${wStatus.aligned.n} 回归 · <span class="${wStatus.aligned.pnl>=0?'pos':'neg'}">${fmtSign(wStatus.aligned.pnl)} 元</span></div>
+              <div class="xxs"><b>错配组</b>：${wStatus.misaligned.r}/${wStatus.misaligned.n} 回归 · <span class="${wStatus.misaligned.pnl>=0?'pos':'neg'}">${fmtSign(wStatus.misaligned.pnl)} 元</span></div>
+            </div>
+          </div>
+        ` : `<div class="xxs muted">${esc(wStatus?.note || '提示：将你的 Mysteel/Wind 周度导出按模板列名上传，即可在手机本地即时验证 S1/S2 筛选增益。')}</div>`)}
+      </div>
+    `;
+  }
+
   function viewGen3() {
     const g3 = data.gen3Model;
     return `
@@ -741,6 +812,9 @@
           `).join('')}
         </div>
       ` : ''}
+
+      <!-- Live Real-Data G3 Backtest + CSV Downloads & Upload -->
+      ${renderG3BacktestCard()}
 
       <!-- 3-Generation Comparison -->
       <div class="card">
@@ -1290,6 +1364,61 @@
       if (dft) g3Inputs = { ...dft };
       render();
     },
+    uploadG3WeeklyCsv(input) {
+      const file = input?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const text = String(reader.result || '').replace(/^\uFEFF/, '');
+          const lines = text.split(/\r?\n/).filter(l => l.trim());
+          if (lines.length < 2) { toast('CSV 行数不足'); return; }
+          const headers = lines[0].split(',').map(s => s.trim());
+          const rows = lines.slice(1).map(l => {
+            const cols = l.split(',').map(s => s.trim());
+            const obj = {};
+            headers.forEach((h, i) => { obj[h] = cols[i] ?? ''; });
+            return obj;
+          });
+          const events = data?.research?.conditional?.cokeProfit12 || [];
+          const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
+          const rowsSorted = rows.filter(r => r.date).sort((a, b) => a.date.localeCompare(b.date));
+          const matched = [];
+          events.forEach(ev => {
+            const sd = new Date(ev.sig + 'T00:00:00Z').getTime();
+            const cands = rowsSorted.filter(r => {
+              const rd = new Date((r.date || '').slice(0, 10) + 'T00:00:00Z').getTime();
+              const diffDays = (sd - rd) / 86400000;
+              return Number.isFinite(diffDays) && diffDays > 0 && diffDays <= 21;
+            });
+            if (!cands.length) return;
+            const pick = cands[cands.length - 1];
+            const uWow = num(pick.coke_util_wow);
+            const invWow = num(pick.coke_total_inv_wow);
+            if (uWow === null && invWow === null) return;
+            const lowSide = ev.z < 0;
+            const aligned = (lowSide && (uWow !== null ? uWow < 0 : true) && (invWow !== null ? invWow <= 0 : true))
+              || (!lowSide && (uWow !== null ? uWow > 0 : true) && (invWow !== null ? invWow >= 0 : true));
+            matched.push({ c: ev.c, out: ev.out, pnl: ev.pnl, obsDate: pick.date, uWow, invWow, aligned });
+          });
+          const al = matched.filter(x => x.aligned);
+          const nal = matched.filter(x => !x.aligned);
+          local.g3CsvEval = {
+            fileName: file.name,
+            totalRows: rows.length,
+            matched: matched.length,
+            aligned: { n: al.length, r: al.filter(x => x.out === '回归').length, pnl: al.reduce((s, x) => s + x.pnl, 0) },
+            misaligned: { n: nal.length, r: nal.filter(x => x.out === '回归').length, pnl: nal.reduce((s, x) => s + x.pnl, 0) },
+            at: new Date().toISOString().slice(0, 10)
+          };
+          saveLocal(); render(); toast(`已匹配 ${matched.length}/12 个事件`);
+        } catch {
+          toast('CSV 解析失败，请对照模板列名');
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    },
+    clearG3CsvEval() { delete local.g3CsvEval; saveLocal(); render(); toast('已清除本地 CSV 回测缓存'); },
     setCalcTab(t) { calcTab = t; render(); },
     setRebar(k, v) {
       calcRebar[k] = Number(v) || 0;
