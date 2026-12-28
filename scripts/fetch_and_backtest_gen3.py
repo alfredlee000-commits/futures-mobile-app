@@ -10,9 +10,9 @@ from concurrent.futures import ThreadPoolExecutor
 from collections import defaultdict
 
 if __package__:
-    from . import contract_closes as cc
+    from . import contract_closes as cc, research
 else:
-    import contract_closes as cc
+    import contract_closes as cc, research
 from pathlib import Path
 from typing import Any
 
@@ -121,28 +121,14 @@ def fetch_history(ak, end):
     end_date = dt.date.fromisoformat(end)
     months = [f"{y%100:02d}{m}" for y in range(2016, end_date.year+2) for m in cc.MONTHS]
     months = [ym for ym in months if window(ym)[0] <= end_date]
-    # Past deliveries are immutable in normal weekly refreshes. Only reuse a validated
-    # close-only archive. Retry any missing window on every run.
-    cache = defaultdict(list)
-    if DAILY_CSV_PATH.exists():
-        with DAILY_CSV_PATH.open(encoding="utf-8-sig") as f:
-            for r in csv.DictReader(f):
-                if r.get("priceField")!="close" or r.get("contractYm") not in months:
-                    continue
-                item = {k: v if k in ("date","contractYm","priceField") else cc.number(v) for k,v in r.items()}
-                if item["date"]<=end:
-                    cache[item["contractYm"]].append(item)
-
+    books=research.read_books(end)
     def load(ym):
-        prev = cache[ym]
-        if prev and delivery(ym)<=end_date and len(prev)>=65 and (
-                window(ym)[1]-dt.date.fromisoformat(prev[-1]["date"])).days<=5:
-            return prev
-        fresh = contract_rows(ym, cc.fixed(ak, ym, end))
-        if prev and (not fresh or prev[-1]["date"]>fresh[-1]["date"] or len(prev)>len(fresh)):
-            print("[WARN] 保留同合约收盘价历史", ym)
-            return prev
-        return fresh
+        book=books[ym]
+        if not all(book.values()) or delivery(ym)>end_date:
+            for k,series in cc.fixed(ak,ym,end).items():
+                for d,bar in series.items():
+                    book[k].setdefault(d,bar)
+        return contract_rows(ym,book)
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         batches = list(pool.map(load, months))
@@ -177,38 +163,47 @@ def quantiles(rows, end):
 
 def fetch_spot_basis_samples(ak: Any, event_dates: list[str]) -> list[dict[str, Any]]:
     """尝试从生意社（100ppi）拉取事件窗口前真实基差（失败则跳过，绝不填充假值）。"""
-    out: list[dict[str, Any]] = []
-    if not hasattr(ak, "futures_spot_price"):
-        return out
+    out=[]
+    lookup={e['sig']:e['c'] for e in VERIFIED_EVENTS_12}
+    books=research.read_books(max(event_dates))
+    cache={}
+    if BASIS_CSV_PATH.exists():
+        with BASIS_CSV_PATH.open(encoding='utf-8-sig') as f:
+            for row in csv.DictReader(f):
+                cache[row['event_date'],row['symbol']]=row
     for target in event_dates:
-        # 向前最多查 3 个自然日避开周末/节假日
-        base_d = dt.date.fromisoformat(target)
-        got = False
-        for lag in range(1, 5):
-            qd = (base_d - dt.timedelta(days=lag)).strftime("%Y%m%d")
-            try:
-                df = ak.futures_spot_price(qd)
-                if df is None or len(df) == 0:
-                    continue
-                for _, r in df.iterrows():
-                    sym = str(r.get("symbol", "")).upper()
-                    if sym in {"J", "JM", "RB", "I"}:
-                        out.append({
-                            "event_date": target,
-                            "quote_date": f"{qd[:4]}-{qd[4:6]}-{qd[6:]}",
-                            "symbol": sym,
-                            "spot_price": r.get("spot_price", ""),
-                            "dom_contract": r.get("dominant_contract", ""),
-                            "dom_price": r.get("dominant_contract_price", ""),
-                            "dom_basis": r.get("dom_basis", ""),
-                            "dom_basis_rate": r.get("dom_basis_rate", ""),
-                        })
-                got = True
+        ym=lookup[target]
+        remaining=set(cc.CODES)
+        def add(sym,day,spot):
+            bar=books[ym][sym].get(day)
+            value=cc.number(spot)
+            if sym not in remaining or not bar or not value or value<=0 or day>=target:
+                return
+            remaining.remove(sym)
+            out.append(dict(event_date=target,quote_date=day,symbol=sym,spot_price=value,
+                            contract=sym+ym,close=bar['close'],basis=value-bar['close'],
+                            source='100ppi',priceField='close'))
+        for sym in cc.CODES:
+            row=cache.get((target,sym))
+            if row:
+                add(sym,row['quote_date'],row['spot_price'])
+        for lag in range(1,6):
+            if not remaining or not hasattr(ak,'futures_spot_price'):
                 break
-            except Exception:
+            day=(dt.date.fromisoformat(target)-dt.timedelta(days=lag)).isoformat()
+            if not any(day in books[ym][sym] for sym in remaining):
                 continue
-        if not got:
-            print(f"[WARN] spot_basis unavailable before {target}")
+            try:
+                frame=ak.futures_spot_price(day.replace('-',''))
+                for r in frame.to_dict('records'):
+                    if str(r.get('date','')).replace('-','')[:8]!=day.replace('-',''):
+                        continue
+                    sym=str(r['symbol']).upper()
+                    if sym in remaining:
+                        add(sym,day,r.get('spot_price'))
+            except Exception as exc:
+                print('[WARN] spot',day,str(exc)[:100])
+    out.sort(key=lambda x:(x['event_date'],x['symbol']))
     return out
 
 
@@ -224,7 +219,7 @@ def contract_events(daily_rows):
         z = safe_float(row["z60_log_J_JM"])
         mchg = safe_float(row["J_margin_chg10d"])
         oichg = safe_float(row["J_JM_oi_ratio_chg10d"])
-        if z is None or abs(z)<1.5 or row["date"]<"2022-01-01":
+        if z is None or abs(z)<1.5:
             i += 1
             continue
         med, sd = row["median_log"], row["sd_log"]
@@ -275,17 +270,17 @@ def contract_events(daily_rows):
     return events
 
 
-def run_rolling_proxy_backtest(daily_rows):
+def run_rolling_proxy_backtest(daily_rows, start="2022-01-01"):
     by_month = defaultdict(list)
     for row in daily_rows:
         if row.get("priceField") != "close":
             raise ValueError("缺少收盘价标识")
-        if row["date"] >= "2022-01-01":
+        if row["date"] >= start:
             by_month[row["contractYm"]].append(row)
     events = [e for batch in by_month.values() for e in contract_events(batch)]
     daily_rows = [r for batch in by_month.values() for r in batch]
     if not daily_rows:
-        raise ValueError("无 2022 年以来固定合约收盘价")
+        raise ValueError("所选时段无固定合约收盘价")
 
     def summarize(lst: list[dict[str, Any]], name: str) -> dict[str, Any]:
         if not lst:
@@ -334,7 +329,7 @@ def evaluate_user_weekly_csv(csv_path: Path) -> dict[str, Any]:
         }
 
     # Strict anti-lookahead match: latest row strictly < sig date within 21 days
-    rows_sorted = sorted([r for r in rows if r.get("date")], key=lambda x: x["date"])
+    rows_sorted = sorted([r for r in rows if r.get("date") and r.get("published") and r.get("source_note")], key=lambda x: x["published"])
     matched = []
     for ev in VERIFIED_EVENTS_12:
         sd = dt.date.fromisoformat(ev["sig"])
@@ -342,6 +337,8 @@ def evaluate_user_weekly_csv(csv_path: Path) -> dict[str, Any]:
         for r in rows_sorted:
             try:
                 rd = dt.date.fromisoformat(r["date"][:10])
+                if not rd <= dt.date.fromisoformat(r["published"][:10]) < sd:
+                    continue
             except ValueError:
                 continue
             delta = (sd - rd).days
@@ -352,6 +349,8 @@ def evaluate_user_weekly_csv(csv_path: Path) -> dict[str, Any]:
         _, pick = cands[-1]
         u_wow = safe_float(pick.get("coke_util_wow"))
         inv_wow = safe_float(pick.get("coke_total_inv_wow"))
+        if u_wow is None or inv_wow is None:
+            continue
         hm_wow = safe_float(pick.get("hot_metal_wow"))
         cp = safe_float(pick.get("coke_profit_yuan"))
         if cp is None:
@@ -359,8 +358,8 @@ def evaluate_user_weekly_csv(csv_path: Path) -> dict[str, Any]:
         low_side = ev["z"] < 0
         # Behavior aligned: low side wants coke cutting (u_wow < 0) + inv drawing (inv_wow <= 0)
         aligned = (
-            (low_side and (u_wow is not None and u_wow < 0) and (inv_wow is None or inv_wow <= 0))
-            or ((not low_side) and (u_wow is not None and u_wow > 0) and (inv_wow is None or inv_wow >= 0))
+            (low_side and (u_wow is not None and u_wow < 0) and (inv_wow <= 0))
+            or ((not low_side) and (u_wow is not None and u_wow > 0) and (inv_wow >= 0))
         )
         matched.append({**ev, "obsDate": pick["date"], "uWow": u_wow, "invWow": inv_wow, "hmWow": hm_wow, "cokePUsed": cp, "g3Aligned": aligned})
 
@@ -411,16 +410,18 @@ def main() -> int:
         print("[WARN] 本次未能从生意社拉取到基差历史行（可能为节点网络限制或页面结构变化），不写入假数据")
 
     bt_proxy = run_rolling_proxy_backtest(daily_rows)
+    extended=run_rolling_proxy_backtest(daily_rows,"2015-09-01")
     weekly_eval = evaluate_user_weekly_csv(USER_WEEKLY_CSV)
 
     result = {
         "generatedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "ratioBasis":cc.BASIS, "quantiles":stats, "missing":missing,
-        "honestNote": "本回测完全基于 AKShare 实拉公开数据（日线/持仓/盘面利润代理）；不含任何伪造的 Mysteel 付费周度开工率/总库存数据。",
+        "honestNote": "本回测基于交易所归档及新浪固定合约公开数据（日线/持仓/盘面利润代理）；不含任何伪造的 Mysteel 付费周度开工率/总库存数据。",
         "dailyCsvRows": len(daily_rows),
         "basisCsvRows": len(basis_rows),
         "basisSample": basis_rows[:24],
         "publicProxyBacktest": bt_proxy,
+        "extendedProxy": extended,
         "weeklyCsvStatus": weekly_eval,
     }
     BACKTEST_JSON_PATH.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -435,6 +436,7 @@ def main() -> int:
             "dailyCsvRows": result["dailyCsvRows"],
             "basisCsvRows": result["basisCsvRows"],
             "publicProxyBacktest": bt_proxy,
+            "extendedProxy": {k: extended[k] for k in ("window","tradingDays","eventCount","summaries")},
             "weeklyCsvStatus": weekly_eval,
             "csvFiles": {
                 "daily": "./data/j_jm_daily_2022_2026.csv",

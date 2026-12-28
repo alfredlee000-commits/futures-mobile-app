@@ -10,6 +10,8 @@ on:
     paths:
       - 'data/coke_weekly.csv'
       - 'scripts/fetch_and_backtest_gen3.py'
+      - 'scripts/refresh_industry.py'
+      - 'scripts/repair_history.py'
       - '.github/workflows/backtest-gen3.yml'
 
 permissions:
@@ -40,12 +42,22 @@ jobs:
       - name: Install dependencies
         run: pip install -r scripts/requirements.txt
 
-      - name: Fetch real 2022-2026 public CSVs & run Gen-3 backtest
-        run: python3 scripts/fetch_and_backtest_gen3.py
+      - name: Refresh fixed closes and test
+        run: |
+          python3 -m unittest discover -s tests
+          python3 scripts/collect_closes.py
+          python3 scripts/repair_history.py
+          python3 scripts/refresh_industry.py
+      - name: Rebuild research from fixed deliveries
+        run: |
+          python3 scripts/fetch_and_backtest_gen3.py
+          python3 scripts/update_data.py
+          node tests/ratios.cjs < public/data/latest.json
+          node tests/cache.cjs
 
       - name: Commit generated CSV & backtest JSON
         run: |
-          git add public/data/j_jm_daily_2022_2026.csv public/data/j_jm_spot_basis_2022_2026.csv public/data/gen3_backtest.json public/data/latest.json 2>/dev/null || true
+          git add data/industry.csv data/closes public/data
           if git diff --cached --quiet; then
             echo "No changes to commit."
           else
