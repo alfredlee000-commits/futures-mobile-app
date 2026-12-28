@@ -49,6 +49,7 @@ jobs:
         run: |
           python3 scripts/update_data.py
           node tests/ratios.cjs < public/data/latest.json
+          node tests/cache.cjs
 
       - name: Commit updated JSON if changed
         run: |

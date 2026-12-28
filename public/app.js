@@ -350,7 +350,7 @@
         data.ratios.map(r => {
           const q = closeStats(r.key);
           return `<div style="padding:12px 0;border-bottom:1px solid var(--border)">
-            <b>${r.key}</b>　${q ? esc(q.from)+' 至 '+esc(q.to)+' · '+q.n+' 日' : '待重算'}
+            <b>${r.key}</b>　${q ? esc(q.from)+' 至 '+esc(q.to)+' · '+q.contracts.length+' 个合约 / '+q.n+' 日' : '待重算'}
             <div class="xs muted tabular">${q ? ['p10','p25','p50','p75','p90'].map(k=>k.toUpperCase()+' '+fmtClose(q[k])).join('　') : '旧统计未参与比较'}</div></div>`;
         }).join('') + '<p class="xs muted">按已完成的同月合约分组，最多近十个交割年。仅统计交割前四个月至月初前七天、双腿各成交至少 100 手的共同交易日。缺年不补。</p></div>';
     }
@@ -420,7 +420,7 @@
   }
   function referenceText(m,q) {
     if (!m || !q?.p50) return '同月收盘价基准待核验';
-    return `同月 P50 ${fmtClose(q.p50)}（${q.n} 日） · 偏离 ${fmtSign((m.latest/q.p50-1)*100,2,'%')}`;
+    return `同月 P50 ${fmtClose(q.p50)}（${q.contracts.length} 个合约 / ${q.n} 日） · 偏离 ${fmtSign((m.latest/q.p50-1)*100,2,'%')}`;
   }
 
   // ---- CYCLE 159 (3 Tabs: query / decomp / trades) ----
@@ -957,7 +957,7 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th class="sticky-col">比值</th><th class="tr-num">当前</th><th class="tr-num">9–11月中枢</th><th class="tr-num">偏离σ</th><th class="tr-num">12月分位</th><th>05历史</th></tr></thead>
+            <thead><tr><th class="sticky-col">比值</th><th class="tr-num">原报告值</th><th class="tr-num">9–11月中枢</th><th class="tr-num">偏离σ</th><th class="tr-num">12月分位</th><th>05历史</th></tr></thead>
             <tbody>
               ${s.ratios.map(r => `<tr>
                 <td class="sticky-col"><b>${esc(r.key)}</b></td>
