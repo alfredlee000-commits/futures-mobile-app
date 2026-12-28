@@ -204,8 +204,16 @@ def build(data,live,end):
              gaps=sum(x['result']=='gap' for x in events),coverage={},industry=industry(books,market,live),
              comparison=json.loads(check.read_text()) if check.exists() else {})
     for ym,book in sorted(books.items()):
+        if ym<'1601':
+            continue
         joint=set.intersection(*(set(s) for s in book.values()))
-        lab['coverage'][ym]=[min(joint,default=None),max(joint,default=None),len(joint)]
+        # Observed trading calendar, not an official holiday calendar.
+        start=delivery(ym)-dt.timedelta(days=270)
+        expected={x for x in calendar if start<=date(x)<delivery(ym)}
+        missing=sorted(expected-joint)
+        lab['coverage'][ym]=[min(joint,default=None),max(joint,default=None),len(joint),len(missing)]
+        if missing:
+            lab.setdefault('holes',{})[ym]=missing
     lab['missing']=[ym for y in range(2016,int(market[:4])+2) for mm in cc.MONTHS
                     if (ym:=str(y)[2:]+mm) and delivery(ym)<=date(market)
                     and not lab['coverage'].get(ym,[None,None,0])[2]]

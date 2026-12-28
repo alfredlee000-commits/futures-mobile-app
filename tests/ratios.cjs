@@ -40,3 +40,8 @@ assert.equal(opt(10000,20000,r,null,1000),null);
 assert.equal(opt(10000,20000,r,r,50),null);
 const fit=opt(10000,20000,r,r,1000);
 assert(fit.i>0 && fit.j>0 && fit.d20<=1000 && fit.d60<=1000 && fit.stress>fit.d60);
+const e={buy:100,fx:7,ship:50,tax:20,wash:30,yieldPct:80,delivery:75};
+assert.equal(win.research.delivered(e),1075);
+assert.equal(win.research.delivered({...e,fx:null}),null);
+assert.equal(win.research.delivered({...e,yieldPct:0}),null);
+assert.equal(win.research.delivered({...e,yieldPct:101}),null);

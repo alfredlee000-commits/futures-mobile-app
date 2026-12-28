@@ -1,6 +1,7 @@
 /* Fixed delivery research panel. Inputs remain in this tab. */
 window.research = (() => {
   let key='J/JM', side='low', cost=4, capital=null, percent=1;
+  const expenses={buy:null,fx:null,ship:null,tax:null,wash:null,yieldPct:null,delivery:null};
   const tabs={paths:'极值路径',risk:'组合风险',industry:'产业验证',audit:'数据巡检'};
   const f=(n,i=2)=>Number.isFinite(n)?n.toFixed(i):'—';
   const sign=n=>Number.isFinite(n)?(n>0?'+':'')+f(n):'—';
@@ -12,6 +13,7 @@ window.research = (() => {
   const choose=(field,v)=>`window.__app.lab('${field}','${v}')`;
   const input=(name,title,value)=>`<label class="lab-row">${title}<input type="number" min="0" step="any" inputmode="decimal" placeholder="请输入" value="${value??''}" onchange="window.__app.lab('${name}',this.value)"></label>`;
   function set(k,v) {
+    if(Object.hasOwn(expenses,k)) expenses[k]=v!=='' && +v>=0 && Number.isFinite(+v)?+v:null;
     if(k==='key') key=v;
     if(k==='side') side=v;
     if(k==='cost') cost=v!=='' && Number.isFinite(+v) && +v>=0 ? +v : 4;
@@ -67,7 +69,7 @@ window.research = (() => {
     let body=input('capital','研究资金（元）',capital)+input('percent','单日标准差预算（%）',percent)+
       note('输入仅在本页计算。对冲两腿方向相反，未指定买卖方向。');
     const h=optimize(lot(a),lot(b),p.r20,p.r60,budget);
-    if(!p.valid||!p.r60||!p.r20||m.t<=7) body+=note('暂停手数估计。需行情及时、两腿可用、同档样本充足、距月首超过 7 天，且最近 61 个观察交易日都有成交。');
+    if(expired(data)||!p.valid||!p.r60||!p.r20||m.t<=7) body+=note('暂停手数估计。需行情及时、两腿可用、同档样本充足、距月首超过 7 天，且最近 61 个观察交易日都有成交。');
     else if(capital) body+=line('预算上限',f(budget)+' 元')+(h?
       line(a+m.ym+' ／ '+b+m.ym,h.i+' 手 ／ '+h.j+' 手')+line('20 日 / 60 日单日标准差',f(h.d20,0)+' / '+f(h.d60,0)+' 元')+
       line('相关性归零',f(h.uncorrelated,0)+' 元')+line('相关性 −1、波动放大 50%',f(h.stress,0)+' 元')+
@@ -81,6 +83,17 @@ window.research = (() => {
         (matrix.length?note('与 '+key+' 的比值收益相关系数')+data.ratios.map((x,i)=>line(x.key,f(matrix[data.ratios.findIndex(x=>x.key===key)][i],3))).join(''):''));
     }
     return out+card('共同风险敞口',note('RB/JM = RB/J × J/JM，RB/I = RB/J × J/I。五组比值仅有三个独立的对数价格差。共同持有时应先按品种抵消反向手数，不能把五组信号当作五笔独立风险。'));
+  }
+  function delivered(e) {
+    if(!Object.values(e).every(x=>Number.isFinite(x)&&x>=0) || !e.buy || !e.fx || !e.yieldPct || e.yieldPct>100) return null;
+    return (e.buy*e.fx+e.ship+e.tax+e.wash)*100/e.yieldPct+e.delivery;
+  }
+  function importForm(){
+    const fields={buy:'原煤采购（外币/吨）',fx:'每单位外币折人民币',ship:'至洗煤厂运杂费',tax:'净税费与口岸费用',wash:'洗选净成本',yieldPct:'精煤回收率（%）',delivery:'精煤到厂运费'};
+    const v=delivered(expenses);
+    return card('蒙煤进口成本 · 本地情景',note('境外原煤价乘汇率，加至洗煤厂运杂、净税费和洗选净成本，除以精煤回收率，再加到厂运费。费用以元/吨填报，避免重复计入短盘。')+
+      Object.entries(fields).map(([k,t])=>input(k,t,expenses[k])).join('')+
+      line('精煤到厂成本',v==null?'请补齐同口径参数':f(v)+' 元/吨')+note('仅作情景试算，不写入历史样本。'));
   }
   function industry(lab,m,esc) {
     const c=lab.condition, items=lab.industry;
@@ -100,7 +113,7 @@ window.research = (() => {
     out+=card('周度与口岸数据',Object.values(items).map(r=>line(`<a href="${esc(r.source)}" target="_blank" rel="noopener noreferrer">${esc(r.name)}</a><br><small>${esc(r.date)} · 发布 ${esc(r.published)}${r.age>10?' · 过期':''}</small>`,
       r.value+esc(r.unit)+(r.change!==''?`<br><small>周变 ${sign(+r.change)}${r.unit==='%'?' 个百分点':''}</small>`:''))).join('')+
       note('蒙煤完整进口成本待核验。口岸现货含有已发生费用，不能重复加短盘运费。需补境外采购、汇率、税费、洗选回收率及到厂运费。'));
-    return out;
+    return out+importForm();
   }
   function audit(lab,m) {
     const cmp=lab.comparison,err=m.errors.filter(Number.isFinite);
@@ -114,15 +127,23 @@ window.research = (() => {
         line('四品种空窗口',lab.missing.join('、')||'无')+
         line('首触 / 入样 / 中途截断',lab.signals+' / '+lab.events+' / '+lab.gaps)+
         note('以下为四合约共同有收盘价的日期范围与日数。覆盖范围不等于连续完整。')+
-        Object.entries(lab.coverage).sort().map(([k,[a,b,n]])=>line(k,n?a+' 至 '+b+' · '+n:'缺失')).join(''));
+        note('缺口以月首前 270 个自然日内归档交易日并集为准，可能包含上市时间差。')+
+        Object.entries(lab.coverage).sort().map(([k,[a,b,n,g]])=>line(k,n?a+' 至 '+b+' · '+n:'缺失')+
+          (g?'<details><summary>四腿缺口 '+g+' 日</summary>'+note(lab.holes[k].join('、'))+'</details>':'')).join(''));
+  }
+  function expired(data) {
+    const now=new Date(Date.now()+8*3600000);
+    if(now.getUTCHours()<17) now.setUTCDate(now.getUTCDate()-1);
+    while([0,6].includes(now.getUTCDay())) now.setUTCDate(now.getUTCDate()-1);
+    return data.lab?.date<now.toISOString().slice(0,10);
   }
   function view(tab,data,mm,esc) {
     const lab=data.lab,m=lab?.months[mm];
     if(!m||lab.date!==data.meta.cutoffs.market||lab.basis!==data.meta.ratioBasis) return card('等待同批次研究数据','请在联网后刷新。');
     const p=m.pairs[key];
     const pick='<div class="seg">'+data.ratios.map(r=>button(r.key,r.key===key,choose('key',r.key))).join('')+'</div>';
-    const info=(tab==='paths'||tab==='risk')?card(key+' · 当前状态',note(!p.valid?'时效、量仓或历史不足，仅展示可核验记录。':p.q.rank<=10?'处于历史低侧，查看低侧样本。':p.q.rank>=90?'处于历史高侧，查看高侧样本。':'当前未进入 P10 或 P90 极值区间。')):'';
+    const info=(tab==='paths'||tab==='risk')?card(key+' · 当前状态',note(expired(data)||!p.valid?'时效、量仓或历史不足，仅展示可核验记录。':p.q.rank<=10?'处于历史低侧，查看低侧样本。':p.q.rank>=90?'处于历史高侧，查看高侧样本。':'当前未进入 P10 或 P90 极值区间。')):'';
     return header(m)+(tab==='industry'?industry(lab,m,esc):tab==='audit'?audit(lab,m):pick+info+(tab==='risk'?risk(data,m,p):paths(p)));
   }
-  return {nav,view,set,header,tabs,optimize};
+  return {nav,view,set,header,tabs,optimize,delivered,expired};
 })();

@@ -51,6 +51,7 @@ jobs:
       - name: Run daily futures updater
         run: |
           python3 scripts/update_data.py
+          python3 tests/audit_publish.py
           node tests/ratios.cjs < public/data/latest.json
           node tests/cache.cjs
           python3 tests/mobile.py

@@ -236,7 +236,8 @@
     };
     const frozen = ['condreg','snap2705','weekly','gen3'].includes(route)
       || (route==='ratios' && ratioTab==='retest') || (route==='cycle159' && c159Tab!=='query');
-    main.innerHTML = (frozen ? '<div class="card xs muted">旧报告及原事件仅存档，历史价格口径待核验。新计算仅使用同日同月固定合约收盘价。</div>' : '') + (views[route] || viewOverview)();
+    const late=window.research.expired(data);
+    main.innerHTML = (late?'<div class="card xs">当前为历史快照，行情日 '+esc(data.meta.cutoffs.market)+'。请核实是否休市、离线或更新失败，手数试算已暂停。</div>':'') + (frozen ? '<div class="card xs muted">旧报告及原事件仅存档，历史价格口径待核验。新计算仅使用同日同月固定合约收盘价。</div>' : '') + (views[route] || viewOverview)();
   }
 
   // ---- OVERVIEW ----
@@ -436,7 +437,7 @@
     const n=q.contracts.length+' 个合约 / '+q.n+' 日';
     if (!q.p50) return n+' · 样本不足';
     const stats=Object.values(data.lab.months[ratioMonth].pairs).find(p=>p.q===q);
-    const rank=!stats?.liquid ? '量仓不足，仅供观察' : data.lab.end!==m.updatedAt ? '更新延迟' : '分位 '+q.rank.toFixed(1)+'% · Z '+(Number.isFinite(q.z)?q.z.toFixed(2):'—');
+    const rank=!stats?.liquid ? '量仓不足，仅供观察' : window.research.expired(data)||data.lab.end!==m.updatedAt ? '更新延迟' : '分位 '+q.rank.toFixed(1)+'% · Z '+(Number.isFinite(q.z)?q.z.toFixed(2):'—');
     return `${rank} · P50 ${fmtClose(q.p50)} · ${n} · 偏离 ${fmtSign((m.latest/q.p50-1)*100,2,'%')}`;
   }
 
@@ -632,6 +633,12 @@
           说明：Mysteel/Wind 连续周度「焦企开工率 / 焦炭总库存」属付费专有数据，<b>绝不伪造</b>。本卡片展示 ① GitHub Actions 实拉的 <b>2022 年起固定合约收盘价回放</b>，以及 ② 供你直接导入自有 CSV 对旧报告事件分组的通道。
         </p>
 
+        ${lb?.extendedProxy?`<div class="kpi-box xs">
+          <b>全部已覆盖窗口 · ${esc(lb.extendedProxy.window)}</b>
+          <p>${lb.extendedProxy.tradingDays} 个观察日 · ${lb.extendedProxy.eventCount} 次事件</p>
+          ${lb.extendedProxy.summaries.map(x=>`<p>${esc(x.name)} · ${x.n} 次，先回归 ${x.r}、先扩大 ${x.a}、超时 ${x.t}</p>`).join('')}
+          <p class="muted">以下单列 2022 年起的同规则对照。止盈先于止损的频率与扣成本胜率定义不同。</p>
+        </div>`:''}
         ${bt ? `
           <div class="xxs muted tabular" style="margin-bottom:6px">样本：${esc(bt.window)}（${bt.tradingDays} 交易日 · ${bt.eventCount} 次 |Z|≥1.5 事件 · 扣 4bp 假设成本，四品种归档缺失窗口 ${lb.missing?.join("、") || "无"}）</div>
           <div class="table-wrap" style="margin-bottom:10px">
