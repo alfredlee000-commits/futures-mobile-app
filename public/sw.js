@@ -1,4 +1,4 @@
-const CACHE_NAME = 'futures-kb-pwa-v3';
+const CACHE_NAME = 'futures-kb-pwa-close-v4';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -20,7 +20,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith('futures-kb-pwa-') && k !== CACHE_NAME).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -35,12 +35,16 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.includes('/data/')) {
     event.respondWith(
       fetch(req)
-        .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+        .then(async (res) => {
+          if (!res.ok) throw Error('HTTP '+res.status);
+          if (url.pathname.endsWith('/latest.json')) {
+            const snapshot = await res.clone().json();
+            if (snapshot.meta?.ratioBasis !== 'fixed-close-v1') return res;
+          }
+          await (await caches.open(CACHE_NAME)).put(req, res.clone()).catch(()=>{});
           return res;
         })
-        .catch(() => caches.match(req))
+        .catch(async () => (await caches.match(req)) || Response.error())
     );
     return;
   }

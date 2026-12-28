@@ -6,7 +6,7 @@
   const DATA_URL = './data/latest.json';
 
   const WORKFLOW_STEPS = [
-    { id: '01', title: '交易所数据', desc: '8 品种 01/05/09 结算价与缺口核对' },
+    { id: '01', title: '交易所数据', desc: '8 品种 01/05/09 收盘价与缺口核对' },
     { id: '02', title: '供需平衡表', desc: '双焦与螺纹/热卷/五大材周度平衡' },
     { id: '03', title: '库存与基差', desc: '库存斜率与近月升贴水验证' },
     { id: '04', title: '期限结构', desc: '01-05 月差与五组黑色比值' },
@@ -19,7 +19,7 @@
 
   const GLOSSARY = [
     { t: '基差（Basis）', d: '现货价格 − 期货价格。正基差常见于 Back（近强远弱），负基差常见于 Contango（高库存升水）。' },
-    { t: '煤焦比（J/JM）', d: '同日同交割月焦炭 ÷ 焦煤，衡量焦化毛利弹性与双焦强弱。' },
+    { t: '煤焦比（J/JM）', d: '同交易日同交割月焦炭收盘价 ÷ 焦煤收盘价，衡量焦化毛利弹性与双焦强弱。' },
     { t: '159 循环', d: '主力按 01 → 05 → 09 依次交接，双腿成交 ≥ 100 手，前 4 月至首日前 7 天取样。' },
     { t: '螺纹盘面利润', d: 'RB − (0.5 × J + 1.6 × I) ÷ 0.9 − 900（元/吨钢）。' },
     { t: 'Brier 分数', d: '预测概率与实际 0/1 结果差值的平方均值，越低越好。条件回归联合模型 0.2980 差于纯历史频率 0.2567。' },
@@ -48,12 +48,12 @@
   let ratioTab = 'live';      // live | q10y | retest
   let ratioMonth = 'm05';
   let c159Tab = 'query';      // query | decomp | trades
-  let c159Tier = 'low';
-  let c159Val = 1.4444;
+
+
   let calcTab = 'rebar';
   let condTab = 'models';     // models | coke | robust
   let calcRebar = { rb: 2942, j: 1988.5, i: 619, coke: 0.5, iron: 1.6, yieldR: 0.9, fee: 900 };
-  let calcSpread = { key: 'J/JM', a: 1988.5, b: 1383.5, la: 1, lb: 2 };
+  let calcSpread = { key: 'J/JM', la: 1, lb: 2 };
   let calcBasis = { spot: 1950, fut: 1988.5, days: 45 };
   let g3Inputs = { incentive: 65, behavior: 45, rebalance: 35, edge: 50, counterHit: true };
   let deferredInstallPrompt = null;
@@ -113,21 +113,21 @@
     const btn = document.getElementById('btn-refresh');
     btn.classList.add('spinning');
     try {
-      const res = await fetch(`${DATA_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      const res = await fetch(DATA_URL, { cache: 'no-store' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       data = await res.json();
-      if (data?.cycle159?.currentRatio) c159Val = data.cycle159.currentRatio;
+
       const dft = data?.gen3Model?.current2705Assessment?.defaults;
       if (dft) g3Inputs = { ...dft };
-      const jm = data.contracts.find(c => c.code === 'JM');
+
       const j = data.contracts.find(c => c.code === 'J');
       const i = data.contracts.find(c => c.code === 'I');
       const rb = data.contracts.find(c => c.code === 'RB');
       if (rb?.price) calcRebar.rb = rb.price;
-      if (j?.price) { calcRebar.j = j.price; calcSpread.a = j.price; }
+      if (j?.price) calcRebar.j = j.price;
       if (i?.price) calcRebar.i = i.price;
-      if (jm?.price) calcSpread.b = jm.price;
-      if (forceToast) toast('已拉取最新数据');
+
+      if (forceToast) toast('已读取快照 · 行情日 ' + data.meta.cutoffs.market);
     } catch (e) {
       if (!data) {
         document.getElementById('main').innerHTML = `<div class="card"><div class="card-title">数据加载失败</div><p class="xs muted" style="margin-top:6px">请通过 HTTPS / 本地服务打开。</p></div>`;
@@ -198,9 +198,7 @@
 
   function renderHeaderAndTabs() {
     document.getElementById('topbar-title').textContent = TITLES[route] || '期货知识库';
-    const sub = data?.meta?.dataMode === 'live'
-      ? `自动更新 · 行情 ${data.meta.cutoffs.market} · 研究 12-23`
-      : `基准 ${data?.meta?.cutoffs?.market || '—'} · 研究 12-23`;
+    const sub = data ? `行情 ${data.meta.cutoffs.market} · 固定合约收盘价` : '加载中';
     document.getElementById('topbar-sub').textContent = sub;
     document.getElementById('btn-back').classList.toggle('hidden', MAIN_TABS.has(route));
     document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -230,12 +228,14 @@
       glossary: viewGlossary,
       sources: viewSources
     };
-    main.innerHTML = (views[route] || viewOverview)();
+    const frozen = ['condreg','snap2705','weekly','gen3'].includes(route)
+      || (route==='ratios' && ratioTab==='retest') || (route==='cycle159' && c159Tab!=='query');
+    main.innerHTML = (frozen ? '<div class="card xs muted">旧报告及原事件仅存档，历史价格口径待核验。新计算仅使用同日同月固定合约收盘价。</div>' : '') + (views[route] || viewOverview)();
   }
 
   // ---- OVERVIEW ----
   function viewOverview() {
-    const c159 = data.cycle159;
+    const c159 = data.meta.ratioBasis === BASIS ? data.cycle159 : {};
     const isLive = data.meta.dataMode === 'live';
     const showInstall = !isStandalone() && !local.installDismissed;
     const cPos = cssVar('--ok', '#10b981');
@@ -257,7 +257,7 @@
       ` : ''}
 
       <div class="card card-tight" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-        <span class="chip ${isLive ? 'chip-ok' : 'chip-warn'}">${isLive ? '● 已自动更新' : '● 初始核实基准'}</span>
+        <span class="chip ${isLive ? 'chip-ok' : 'chip-warn'}">${data.meta.ratioBasis===BASIS ? esc(data.meta.dataModeLabel) : '收盘价更新中，旧比值已停用'}</span>
         <span class="xxs muted tabular">行情 ${esc(data.meta.cutoffs.market)} · 研究 2026-12-23</span>
       </div>
 
@@ -279,13 +279,13 @@
       <!-- 159 Highlight -->
       <div class="card" onclick="window.__app.go('cycle159')" style="cursor:pointer">
         <div class="card-head" style="margin-bottom:6px">
-          <span class="chip">煤焦比 159 · ${esc(c159.currentContract)}</span>
-          <span class="xxs muted tabular">${esc(c159.currentDate)}</span>
+          <span class="chip">煤焦比 159 · ${esc(c159.currentContract || '待核验')} · 收盘</span>
+          <span class="xxs muted tabular">${esc(c159.currentDate || '待核验')}</span>
         </div>
         <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px">
           <div>
-            <div class="tabular" style="font-size:28px;font-weight:750;line-height:1.1">${Number(c159.currentRatio).toFixed(4)}</div>
-            <div class="xs muted" style="margin-top:4px">20 日中位 <b class="tabular" style="color:var(--text)">${Number(c159.median20d).toFixed(4)}</b> · 05 胜率高/低均 4/5</div>
+            <div class="tabular" style="font-size:28px;font-weight:750;line-height:1.1">${fmtClose(c159.currentRatio)}</div>
+            <div class="xs muted" style="margin-top:4px">20 日中位 <b class="tabular" style="color:var(--text)">${fmtClose(c159.median20d)}</b></div>
           </div>
           ${sparkSvg(c159.history, cPri)}
         </div>
@@ -295,7 +295,7 @@
       <div class="card">
         <div class="card-head">
           <span class="card-title">8 品种主力行情</span>
-          <span class="xxs muted">${isLive ? 'AKShare 每日盘后' : '待首次更新'}</span>
+          <span class="xxs muted">独立行情 · 不参与比值</span>
         </div>
         <div class="grid-2">
           ${data.contracts.map(c => {
@@ -306,7 +306,7 @@
               <div class="kpi-box" style="display:flex;flex-direction:column;gap:4px">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:4px">
                   <span style="font-weight:700;font-size:13px">${esc(c.name)}</span>
-                  <span class="xxs muted tabular">${esc(c.contract || c.code)}</span>
+                  <span class="xxs muted tabular">${esc((c.contract || c.code) + (c.status==='stale' ? ' 旧值' : ''))}</span>
                 </div>
                 <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:4px">
                   <div>
@@ -340,47 +340,19 @@
   function viewRatios() {
     const seg = `
       <div class="seg">
-        <button class="${ratioTab==='live'?'active':''}" onclick="window.__app.setRatioTab('live')">实时偏离</button>
-        <button class="${ratioTab==='q10y'?'active':''}" onclick="window.__app.setRatioTab('q10y')">十年全分位</button>
+        <button class="${ratioTab==='live'?'active':''}" onclick="window.__app.setRatioTab('live')">收盘比值</button>
+        <button class="${ratioTab==='q10y'?'active':''}" onclick="window.__app.setRatioTab('q10y')">收盘分位</button>
         <button class="${ratioTab==='retest'?'active':''}" onclick="window.__app.setRatioTab('retest')">五组再检验</button>
       </div>
     `;
     if (ratioTab === 'q10y') {
-      return `
-        ${seg}
-        <div class="seg">
-          ${[['m01','01 合约 (806日)'],['m05','05 合约 (779日)'],['m09','09 合约 (840日)']].map(([k, lbl]) => `
-            <button class="${ratioMonth === k ? 'active' : ''}" onclick="window.__app.setRatioMonth('${k}')">${lbl}</button>
-          `).join('')}
-        </div>
-        <div class="card">
-          <div class="card-head">
-            <span class="card-title">十年交割前 4 个月全分位表</span>
-            <span class="xxs muted">左滑查看全列</span>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th class="sticky-col">比值</th><th class="tr-num">最低</th><th class="tr-num">P10</th><th class="tr-num">P25</th><th class="tr-num">P50</th><th class="tr-num">P75</th><th class="tr-num">P90</th><th class="tr-num">最高</th></tr></thead>
-              <tbody>
-                ${data.ratios.map(r => {
-                  const q = r[ratioMonth].q10y || {};
-                  return `<tr>
-                    <td class="sticky-col"><b>${esc(r.key)}</b></td>
-                    <td class="tr-num tabular muted">${q.min?.toFixed(4) ?? '—'}</td>
-                    <td class="tr-num tabular">${q.p10?.toFixed(4) ?? '—'}</td>
-                    <td class="tr-num tabular">${q.p25?.toFixed(4) ?? '—'}</td>
-                    <td class="tr-num tabular"><b>${q.p50?.toFixed(4) ?? '—'}</b></td>
-                    <td class="tr-num tabular">${q.p75?.toFixed(4) ?? '—'}</td>
-                    <td class="tr-num tabular">${q.p90?.toFixed(4) ?? '—'}</td>
-                    <td class="tr-num tabular muted">${q.max?.toFixed(4) ?? '—'}</td>
-                  </tr>`;
-                }).join('')}
-              </tbody>
-            </table>
-          </div>
-          <p class="xxs muted" style="margin:8px 0 0">来源：《煤焦比与黑色五组比值再检验》（2026-12-23）。4 个品种仅构成 3 个独立对数相对价格，不能按 5 份独立证据相加。</p>
-        </div>
-      `;
+      return seg + monthTabs() + '<div class="card"><div class="card-title">同交割月收盘比值分布</div>' +
+        data.ratios.map(r => {
+          const q = closeStats(r.key);
+          return `<div style="padding:12px 0;border-bottom:1px solid var(--border)">
+            <b>${r.key}</b>　${q ? esc(q.from)+' 至 '+esc(q.to)+' · '+q.n+' 日' : '待重算'}
+            <div class="xs muted tabular">${q ? ['p10','p25','p50','p75','p90'].map(k=>k.toUpperCase()+' '+fmtClose(q[k])).join('　') : '旧统计未参与比较'}</div></div>`;
+        }).join('') + '<p class="xs muted">按已完成的同月合约分组，最多近十个交割年。仅统计交割前四个月至月初前七天、双腿各成交至少 100 手的共同交易日。缺年不补。</p></div>';
     }
     if (ratioTab === 'retest') {
       const cr = data.research.retest.crossRatios;
@@ -415,80 +387,47 @@
       `;
     }
 
-    // live tab
-    const mLabel = ratioMonth === 'm01' ? '01' : ratioMonth === 'm09' ? '09' : '05';
-    const cText = cssVar('--muted', '#888');
-    const cGrid = cssVar('--border', '#333');
-    const cPos = cssVar('--ok', '#10b981');
-    const cNeg = cssVar('--err', '#ef4444');
-    const W = 340, H = 180, padL = 56, padR = 44;
-    const rowsSvg = data.ratios.map((r, i) => {
-      const m = r[ratioMonth];
-      const p50 = m.q10y?.p50 || m.p50;
-      const dev = (m.latest - p50) / p50 * 100;
-      const y = 20 + i * 32;
-      const midX = padL + (W - padL - padR) * 0.72;
-      const w = Math.min(Math.abs(dev) * 5.0, dev < 0 ? midX - padL : W - padR - midX);
-      const x = dev < 0 ? midX - w : midX;
-      return `
-        <text x="${padL - 8}" y="${y + 12}" text-anchor="end" font-size="11" fill="${cText}">${r.key}</text>
-        <line x1="${midX}" y1="${y - 2}" x2="${midX}" y2="${y + 18}" stroke="${cGrid}" stroke-width="1"/>
-        <rect x="${x.toFixed(1)}" y="${y + 2}" width="${Math.max(2, w).toFixed(1)}" height="12" rx="3" fill="${dev < 0 ? cNeg : cPos}"/>
-        <text x="${W - 4}" y="${y + 12}" text-anchor="end" font-size="11" fill="${cText}">${dev >= 0 ? '+' : ''}${dev.toFixed(1)}%</text>
-      `;
+    return seg + monthTabs() + data.ratios.map(r => {
+      const m = quote(r.key);
+      const q = closeStats(r.key);
+      const [a,b] = r.key.split('/');
+      const line = m ? `${a}${m.contractYm}　${m.closes[a]} ÷ ${b}${m.contractYm}　${m.closes[b]}` : '缺少同日双腿收盘价，暂停计算';
+      return `<div class="card">
+        <div class="card-head"><span class="card-title">${esc(r.name)} · ${r.key}</span><span class="xs muted">${m ? esc(m.updatedAt) : '待核验'}</span></div>
+        <div class="xs muted tabular">${line}</div>
+        <div style="display:flex;align-items:center;justify-content:space-between"><b class="tabular" style="font-size:23px">${fmtClose(m?.latest)}</b>${sparkSvg(m?.history,cssVar('--primary','#276596'))}</div>
+        <div class="xs muted tabular">${referenceText(m,q)}</div></div>`;
     }).join('');
+  }
 
-    return `
-      ${seg}
-      <div class="seg">
-        ${[['m01','01 合约'],['m05','05 合约'],['m09','09 合约']].map(([k, lbl]) => `
-          <button class="${ratioMonth === k ? 'active' : ''}" onclick="window.__app.setRatioMonth('${k}')">${lbl}</button>
-        `).join('')}
-      </div>
-      <div class="card">
-        <div class="card-head">
-          <span class="card-title">${mLabel} 合约最新相对 10 年 P50 偏离</span>
-          <span class="xxs muted tabular">${esc(data.meta.cutoffs.ratios)}</span>
-        </div>
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${rowsSvg}</svg>
-      </div>
-      <div class="card">
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th class="sticky-col">组合</th><th class="tr-num">最新</th><th class="tr-num">10年P50</th><th class="tr-num">偏离</th></tr></thead>
-            <tbody>
-              ${data.ratios.map(r => {
-                const m = r[ratioMonth];
-                const p50 = m.q10y?.p50 || m.p50;
-                const dev = (m.latest - p50) / p50 * 100;
-                return `<tr>
-                  <td class="sticky-col"><b>${esc(r.name)}</b> <span class="muted">${esc(r.key)}</span></td>
-                  <td class="tr-num tabular"><b>${m.latest.toFixed(4)}</b></td>
-                  <td class="tr-num tabular muted">${p50.toFixed(4)}</td>
-                  <td class="tr-num tabular ${dev<0?'neg':'pos'}">${dev>=0?'+':''}${dev.toFixed(2)}%</td>
-                </tr>`;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    `;
+  const BASIS = 'fixed-close-v1';
+  const fmtClose = v => Number.isFinite(v) ? v.toFixed(5) : '—';
+  function monthTabs() {
+    return '<div class="seg">' + ['m01','m05','m09'].map(k =>
+      `<button class="${ratioMonth===k?'active':''}" onclick="window.__app.setRatioMonth('${k}')">${esc(data.meta.ratioBasis===BASIS ? data.ratios[0][k].contractYm : k.slice(1))} 合约</button>`).join('') + '</div>';
+  }
+  function quote(key) {
+    const m = data.ratios.find(r=>r.key===key)?.[ratioMonth];
+    const [a,b] = key.split('/');
+    if (data.meta.ratioBasis!==BASIS || m?.priceField!=='close' || m.status!=='live'
+      || m.updatedAt!==data.meta.cutoffs.market || !m.contractYm.endsWith(ratioMonth.slice(1))
+      || !(m.closes?.[a]>0 && m.closes?.[b]>0) || m.latest!==m.closes[a]/m.closes[b]) return null;
+    return m;
+  }
+  function closeStats(key) {
+    const stats = data.gen3Model?.liveBacktest;
+    return stats?.ratioBasis===BASIS ? stats.quantiles?.[ratioMonth]?.[key] : null;
+  }
+  function referenceText(m,q) {
+    if (!m || !q?.p50) return '同月收盘价基准待核验';
+    return `同月 P50 ${fmtClose(q.p50)}（${q.n} 日） · 偏离 ${fmtSign((m.latest/q.p50-1)*100,2,'%')}`;
   }
 
   // ---- CYCLE 159 (3 Tabs: query / decomp / trades) ----
-  function eval159(val, tier) {
-    if (val < tier.p10) return { label: '极端低估 (<P10)', cls: 'chip-ok', text: `低于 P10（${tier.p10}）` };
-    if (val < tier.p25) return { label: '偏低区', cls: 'chip-primary', text: `P10–P25（${tier.p10}–${tier.p25}）` };
-    if (val <= tier.p75) return { label: '常态合理区', cls: '', text: `P25–P75（中枢 ${tier.p50}）` };
-    if (val <= tier.p90) return { label: '偏高区', cls: 'chip-warn', text: `P75–P90（${tier.p75}–${tier.p90}）` };
-    if (val <= tier.p95) return { label: '高位警戒', cls: 'chip-warn', text: `P90–P95（${tier.p90}–${tier.p95}）` };
-    return { label: '极端高位 (>P95)', cls: 'chip-err', text: `高于 P95（${tier.p95}）` };
-  }
-
   function viewCycle159() {
     const seg = `
       <div class="seg">
-        <button class="${c159Tab==='query'?'active':''}" onclick="window.__app.set159Tab('query')">分位查询</button>
+        <button class="${c159Tab==='query'?'active':''}" onclick="window.__app.set159Tab('query')">收盘对照</button>
         <button class="${c159Tab==='decomp'?'active':''}" onclick="window.__app.set159Tab('decomp')">30笔拆解</button>
         <button class="${c159Tab==='trades'?'active':''}" onclick="window.__app.set159Tab('trades')">16笔分月</button>
       </div>
@@ -609,49 +548,19 @@
       `;
     }
 
-    // query tab
+    if (data.meta.ratioBasis!==BASIS) return seg+'<div class="card">等待固定合约收盘价</div>';
     const c = data.cycle159;
-    const tier = c.tiers.find(t => t.id === c159Tier) || c.tiers[0];
-    const info = eval159(c159Val, tier);
-    const cPri = cssVar('--primary', '#3b82f6');
-    const cErr = cssVar('--err', '#ef4444');
-    const cMuted = cssVar('--muted', '#888');
-    const cGrid = cssVar('--border', '#333');
-    const W = 340, H = 140, padL = 56, padR = 12;
-    const minX = 1.22, maxX = 1.88;
-    const xOf = v => padL + ((Math.max(minX, Math.min(maxX, v)) - minX) / (maxX - minX)) * (W - padL - padR);
-    const grid = [1.3, 1.45, 1.6, 1.75].map(t => `<line x1="${xOf(t).toFixed(1)}" y1="18" x2="${xOf(t).toFixed(1)}" y2="${H-22}" stroke="${cGrid}" stroke-dasharray="3,3"/><text x="${xOf(t).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="11" fill="${cMuted}">${t.toFixed(2)}</text>`).join('');
-    const bands = c.tiers.map((t, i) => {
-      const y = 38 + i * 32;
-      return `<text x="${padL-6}" y="${y+4}" text-anchor="end" font-size="11" fill="${cMuted}">${t.label}</text><line x1="${xOf(t.p10).toFixed(1)}" y1="${y}" x2="${xOf(t.p95).toFixed(1)}" y2="${y}" stroke="${cMuted}" stroke-width="2" opacity="0.5"/><rect x="${xOf(t.p25).toFixed(1)}" y="${y-8}" width="${(xOf(t.p75)-xOf(t.p25)).toFixed(1)}" height="16" rx="4" fill="${cPri}" opacity="${t.id===c159Tier?0.82:0.35}"/><line x1="${xOf(t.p50).toFixed(1)}" y1="${y-10}" x2="${xOf(t.p50).toFixed(1)}" y2="${y+10}" stroke="${cPri}" stroke-width="2.5"/>`;
-    }).join('');
-    const qx = xOf(c159Val);
-
-    return `
-      ${seg}
-      <div class="grid-2">
-        <div class="kpi-box"><div class="kpi-label">${esc(c.currentContract)} 结算比值</div><div class="kpi-val tabular">${Number(c.currentRatio).toFixed(4)}</div><div class="kpi-sub tabular">${esc(c.currentDate)}</div></div>
-        <div class="kpi-box"><div class="kpi-label">近 20 日中位 / 05 中枢</div><div class="kpi-val tabular">${Number(c.median20d).toFixed(4)}</div><div class="kpi-sub tabular">中枢 ${Number(c.center05).toFixed(4)}</div></div>
-      </div>
-      <div class="card">
-        <div class="card-title" style="margin-bottom:8px">按钢铁行业利润率查询分位</div>
-        <div class="seg" style="margin-bottom:10px">
-          ${c.tiers.map(t => `<button class="${c159Tier===t.id?'active':''}" onclick="window.__app.set159Tier('${t.id}')">${t.label}</button>`).join('')}
-        </div>
-        <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
-          <input type="number" step="0.005" class="field tabular" value="${c159Val}" oninput="window.__app.on159Input(this.value)" />
-          <button class="btn btn-sm" onclick="window.__app.set159Val(${c.currentRatio})">现值</button>
-          <button class="btn btn-sm" onclick="window.__app.set159Val(1.8)">1.80</button>
-        </div>
-        <div id="c159-out" class="kpi-box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
-          <span class="xs">${esc(info.text)}</span><span class="chip ${info.cls}">${esc(info.label)}</span>
-        </div>
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${grid}${bands}
-          <line x1="${qx.toFixed(1)}" y1="14" x2="${qx.toFixed(1)}" y2="${H-22}" stroke="${cErr}" stroke-width="2" stroke-dasharray="4,2"/>
-          <text x="${qx.toFixed(1)}" y="11" text-anchor="middle" font-size="11" fill="${cErr}">${Number(c159Val).toFixed(4)}</text>
-        </svg>
-      </div>
-    `;
+    const rows = data.ratios.find(r=>r.key==='J/JM');
+    return seg + [c.frontContract,c.currentContract].map(ym => {
+      const m = rows['m'+ym.slice(2)];
+      if (m?.contractYm!==ym || m.status!=='live') return `<div class="card">${ym} · 收盘价待核验</div>`;
+      const hist = m.history.slice(-20).map(x=>x.v).sort((a,b)=>a-b);
+      const median = hist.length===20 ? (hist[9]+hist[10])/2 : null;
+      return `<div class="card"><div class="card-title">J${ym} / JM${ym} · 收盘比值</div>
+        <div class="xs muted">${esc(m.updatedAt)} · ${m.closes.J} ÷ ${m.closes.JM}</div>
+        <div class="kpi-val tabular">${fmtClose(m.latest)}</div>
+        <p class="xs">本合约 20 日中位数　${fmtClose(median)}</p>${sparkSvg(m.history,cssVar('--primary','#276596'))}</div>`;
+    }).join('')+'<div class="xs muted">159 观察窗口保留原提前 15 日换月规则。分月面板另保留临近交割的 01、05、09 合约。</div>';
   }
 
   // ---- NEW: GEN-3 MODEL (利润激励 -> 产业行为 -> 供需再平衡) ----
@@ -690,7 +599,8 @@
   }
 
   function renderG3BacktestCard() {
-    const lb = data?.gen3Model?.liveBacktest;
+    const raw = data?.gen3Model?.liveBacktest;
+    const lb = raw?.ratioBasis===BASIS ? raw : null;
     const bt = lb?.publicProxyBacktest;
     const wStatus = lb?.weeklyCsvStatus;
     const csvEval = local.g3CsvEval;
@@ -702,14 +612,14 @@
           <span class="chip ${bt ? 'chip-ok' : 'chip-warn'}">${bt ? '公开代理已实测' : '待 Actions 拉取'}</span>
         </div>
         <p class="xxs muted" style="margin:0 0 10px;line-height:1.55">
-          说明：Mysteel/Wind 连续周度「焦企开工率 / 焦炭总库存」属付费专有数据，<b>绝不伪造</b>。本卡片展示 ① GitHub Actions 实拉的 <b>2022–2026 公开日线＋期现代理回测</b>，以及 ② 供你直接导入自有 CSV 完成完整 S1/S2 回测的通道。
+          说明：Mysteel/Wind 连续周度「焦企开工率 / 焦炭总库存」属付费专有数据，<b>绝不伪造</b>。本卡片展示 ① GitHub Actions 实拉的 <b>2022 年起固定合约收盘价回放</b>，以及 ② 供你直接导入自有 CSV 对旧报告事件分组的通道。
         </p>
 
         ${bt ? `
-          <div class="xxs muted tabular" style="margin-bottom:6px">样本：${esc(bt.window)}（${bt.tradingDays} 交易日 · ${bt.eventCount} 次 |Z|≥1.5 事件 · 扣 4bp 成本）</div>
+          <div class="xxs muted tabular" style="margin-bottom:6px">样本：${esc(bt.window)}（${bt.tradingDays} 交易日 · ${bt.eventCount} 次 |Z|≥1.5 事件 · 扣 4bp 假设成本，缺失窗口 ${lb.missing?.join("、") || "无"}）</div>
           <div class="table-wrap" style="margin-bottom:10px">
             <table>
-              <thead><tr><th class="sticky-col">方案（J0/JM0 代理）</th><th class="tr-num">笔数</th><th class="tr-num">先回归</th><th class="tr-num">胜率</th><th class="tr-num">均bp</th></tr></thead>
+              <thead><tr><th class="sticky-col">方案（固定合约收盘）</th><th class="tr-num">笔数</th><th class="tr-num">先回归</th><th class="tr-num">胜率</th><th class="tr-num">均bp</th></tr></thead>
               <tbody>
                 ${(bt.summaries || []).map(s => `
                   <tr>
@@ -727,7 +637,7 @@
 
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
           <a class="btn btn-sm" href="./data/coke_weekly_template.csv" download="coke_weekly_template.csv">下载周度模板 CSV</a>
-          ${lb?.csvFiles?.daily ? `<a class="btn btn-sm" href="${esc(lb.csvFiles.daily)}" download="j_jm_daily_2022_2026.csv">下载 2022–2026 真实日线 CSV</a>` : ''}
+          ${lb?.csvFiles?.daily ? `<a class="btn btn-sm" href="${esc(lb.csvFiles.daily)}" download="j_jm_daily_2022_2026.csv">下载固定合约收盘归档</a>` : ''}
           ${lb?.csvFiles?.basis ? `<a class="btn btn-sm" href="${esc(lb.csvFiles.basis)}" download="j_jm_spot_basis_2022_2026.csv">下载真实基差 CSV</a>` : ''}
           <label class="btn btn-primary btn-sm" style="cursor:pointer">
             上传周度 CSV 立即回测
@@ -738,7 +648,7 @@
         ${csvEval ? `
           <div class="kpi-box" style="margin-top:6px">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
-              <b class="xs">本地 CSV 完整回测：${esc(csvEval.fileName)}</b>
+              <b class="xs">本地 CSV 旧事件分组：${esc(csvEval.fileName)}</b>
               <button class="btn btn-sm" onclick="window.__app.clearG3CsvEval()">清除</button>
             </div>
             <div class="xxs muted">共 ${csvEval.totalRows} 行 · 严格防未来匹配 <b>${csvEval.matched}/12</b> 个报告事件</div>
@@ -1060,7 +970,7 @@
             </tbody>
           </table>
         </div>
-        ${s.live ? `<div class="xxs muted tabular" style="margin-top:8px">最新同步主力参考 (${esc(s.live.updatedAt)})：J ${s.live.prices.J} · JM ${s.live.prices.JM} · RB ${s.live.prices.RB} · I ${s.live.prices.I}</div>` : ''}
+        ${s.live?.priceField==='close' ? `<div class="xxs muted tabular" style="margin-top:8px">2705 固定合约收盘价 (${esc(s.live.updatedAt)})：J ${s.live.prices.J} · JM ${s.live.prices.JM} · RB ${s.live.prices.RB} · I ${s.live.prices.I}</div>` : ''}
       </div>
 
       <div class="grid-2">
@@ -1109,20 +1019,15 @@
 
   function calcSpreadHtml() {
     const s = calcSpread;
-    const map = { 'J/JM': [100,60], 'RB/JM': [10,60], 'RB/J': [10,100], 'RB/I': [10,100], 'J/I': [100,100] };
-    const [u1, u2] = map[s.key] || [100, 60];
-    const ratio = s.b ? s.a / s.b : 0;
-    const v1 = s.a * u1 * s.la;
-    const v2 = s.b * u2 * s.lb;
-    const ro = data.ratios.find(r => r.key === s.key);
-    const ref = ro?.m05?.q10y?.p50 || ro?.m05?.p50 || 1;
-    const dev = (ratio - ref) / ref * 100;
-    return `
-      <div class="xxs muted">实时比值 · ${esc(s.key)}</div>
-      <div class="tabular" style="font-size:30px;font-weight:750;margin:2px 0">${ratio.toFixed(4)}</div>
-      <div class="xs tabular ${dev < 0 ? 'neg' : 'pos'}">相对 05 十年 P50 (${ref.toFixed(4)})：${dev >= 0 ? '+' : ''}${dev.toFixed(2)}%</div>
-      <div class="xs muted tabular" style="margin-top:8px">名义配比：${v1.toLocaleString()} vs ${v2.toLocaleString()} 元（${(v1/Math.max(1,v2)).toFixed(2)} : 1）</div>
-    `;
+    const m = quote(s.key);
+    if (!m) return '<div class="card-title">'+esc(s.key)+' · 收盘价待核验</div><p class="xs">缺少同日同月双腿收盘价，暂停试算。</p>';
+    const [a,b] = s.key.split('/');
+    const lots = code=>data.contracts.find(c=>c.code===code).lot;
+    const v1 = m.closes[a]*lots(a)*s.la, v2 = m.closes[b]*lots(b)*s.lb;
+    return `<div class="xs muted">${esc(m.updatedAt)} · ${a}${m.contractYm} / ${b}${m.contractYm} 收盘比值</div>
+      <div class="tabular" style="font-size:30px;font-weight:750">${fmtClose(m.latest)}</div>
+      <div class="xs tabular">${referenceText(m,closeStats(s.key))}</div>
+      <div class="xs muted tabular">双腿名义金额　${v1.toLocaleString()} / ${v2.toLocaleString()} 元</div>`;
   }
 
   function calcBasisHtml() {
@@ -1160,13 +1065,16 @@
       `;
     } else if (calcTab === 'spread') {
       const s = calcSpread;
+      const m = quote(s.key);
+      const [a,b] = s.key.split('/');
       body = `
+        ${monthTabs()}
         <div class="card"><div id="calc-out">${calcSpreadHtml()}</div></div>
         <div class="card">
           <label class="fl" style="margin-bottom:10px">组合<select class="field" onchange="window.__app.setSpreadKey(this.value)">${data.ratios.map(r=>`<option value="${r.key}" ${r.key===s.key?'selected':''}>${r.name} (${r.key})</option>`).join('')}</select></label>
           <div class="grid-2">
-            <label class="fl">分子价格<input type="number" step="0.5" class="field tabular" value="${s.a}" oninput="window.__app.setSpread('a',this.value)" /></label>
-            <label class="fl">分母价格<input type="number" step="0.5" class="field tabular" value="${s.b}" oninput="window.__app.setSpread('b',this.value)" /></label>
+            <div class="kpi-box">${a} 收盘价<br><b>${m?.closes[a] ?? '—'}</b></div>
+            <div class="kpi-box">${b} 收盘价<br><b>${m?.closes[b] ?? '—'}</b></div>
             <label class="fl">分子手数<input type="number" min="1" class="field tabular" value="${s.la}" oninput="window.__app.setSpread('la',this.value)" /></label>
             <label class="fl">分母手数<input type="number" min="1" class="field tabular" value="${s.lb}" oninput="window.__app.setSpread('lb',this.value)" /></label>
           </div>
@@ -1330,15 +1238,6 @@
     setRatioTab(t) { ratioTab = t; render(); },
     setRatioMonth(m) { ratioMonth = m; render(); },
     set159Tab(t) { c159Tab = t; render(); },
-    set159Tier(t) { c159Tier = t; render(); },
-    set159Val(v) { c159Val = Number(v); render(); },
-    on159Input(v) {
-      c159Val = parseFloat(v) || 1.4444;
-      const tier = data.cycle159.tiers.find(t => t.id === c159Tier) || data.cycle159.tiers[0];
-      const info = eval159(c159Val, tier);
-      const out = document.getElementById('c159-out');
-      if (out) out.innerHTML = `<span class="xs">${esc(info.text)}</span><span class="chip ${info.cls}">${esc(info.label)}</span>`;
-    },
     setCondTab(t) { condTab = t; render(); },
     setG3(k, v) {
       g3Inputs[k] = Number(v) || 0;

@@ -1,6 +1,13 @@
 # 期货投研知识库 · 手机 PWA（自动更新版）
 
-这是一个零服务器成本、可安装到 iPhone / Android 主屏幕的手机 PWA 应用，配合 **GitHub Actions + AKShare** 实现每日盘后自动抓取期货结算/收盘数据并发布到 **GitHub Pages**。
+这是一个零服务器成本、可安装到 iPhone / Android 主屏幕的手机 PWA 应用，配合 **GitHub Actions + AKShare** 实现每日盘后自动抓取固定合约收盘价并发布到 **GitHub Pages**。
+
+## 比值数据口径
+
+- J/JM、RB/JM、RB/J、RB/I、J/I 一律使用同交易日、同交割年月的两个固定合约收盘价。原始字段只接受 close、收盘价或收盘，禁止使用结算价、主连和前值填补。主连仅供行情与螺纹利润观察。
+- 行情来源为 AKShare 新浪日线。北京时间 15 点前排除当日未完成日线。01、05、09 面板保留最近的当月或未来合约，159 窗口保留原有提前 15 日切换规则。每一组保存年月、交易日、两腿收盘及最多 60 日历史。交易日以可取得的最新日线为准，未接交易所节假日日历。
+- 计算器和分月页共用报价。缺腿或日期错位显示待核验。全部组合失败则任务报错并保留上次发布版本，请核对数据日期。未核实收盘口径的旧报告只作存档。
+- 运行 python -m unittest discover -s tests 进行离线验证。运行 python scripts/update_data.py --dry-run 可在线试算，不写文件。
 
 ## 目录结构
 
@@ -18,7 +25,7 @@ futures-mobile-app/
 │   ├── requirements.txt        # Python 依赖（akshare / pandas / requests）
 │   └── update_data.py          # 自动更新 8 品种行情、5 组比值、159 循环与螺纹利润
 └── .github/workflows/
-    └── update-and-deploy.yml   # 周一至周五 北京时间 16:40 定时更新并部署
+    └── update-and-deploy.yml   # 周一至周五 北京时间 16:40 计划更新并部署
 ```
 
 ## 3 步上线（完全免费）
@@ -46,7 +53,7 @@ futures-mobile-app/
 ## 数据更新与容错说明
 
 - **更新频率**：周一至周五 `08:40 UTC`（北京时间 `16:40`）自动运行一次，也可随时在 GitHub Actions 手动触发。
-- **失败保护**：`scripts/update_data.py` 会先读取原有 `latest.json`；若某个上游接口波动或节假日休市无新数据，不会清空已有历史值，仅记录对应来源状态。
+- **失败保护**：`scripts/update_data.py` 会先读取原有 `latest.json`；单项缺价时清空该项本次报价，禁止把旧值标成当日。
 - **本地离线**：个人笔记、底稿复核进度、地产最新月份补录与主题设置均保存在手机本地 `localStorage`；静态页面离线可用，联网时自动拉取最新 `data/latest.json`。
 
 ## 本地预览与校验

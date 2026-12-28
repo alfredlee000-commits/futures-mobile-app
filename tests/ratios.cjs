@@ -1,0 +1,28 @@
+// Node 20+. Receive the test snapshot via stdin.
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const data = JSON.parse(fs.readFileSync(0, 'utf8'));
+const el={},noop=()=>{};
+const doc={documentElement:{removeAttribute:noop},getElementById:k=>el[k]??={classList:{remove:noop,add:noop,toggle:noop},addEventListener:noop},querySelectorAll:()=>[]};
+const win={matchMedia:()=>({matches:false}),addEventListener:noop,navigator:{},scrollTo:noop};
+const ctx={document:doc,window:win,navigator:win.navigator,localStorage:{getItem:noop},getComputedStyle:()=>({getPropertyValue:()=>''}),location:{hash:'',protocol:'file:'},history:{replaceState:noop},setTimeout:noop,clearTimeout:noop,structuredClone,console,fetch:async()=>({ok:true,json:async()=>data})};
+vm.runInNewContext(fs.readFileSync('public/app.js','utf8'),ctx);
+setImmediate(()=>{
+  const app=win.__app;
+  for (const route of ['overview','cycle159','gen3','snap2705','ratios']) app.go(route);
+  for (const mm of ['m01','m05','m09']) {
+    app.setRatioMonth(mm);
+    app.go('ratios');
+    for (const tab of ['q10y','live']) app.setRatioTab(tab);
+    const display=el.main.innerHTML;
+    app.go('calc');
+    app.setCalcTab('spread');
+    for (const row of data.ratios) {
+      app.setSpreadKey(row.key);
+      const cell=row[mm], [a,b]=row.key.split('/');
+      const expected=cell.status==='live' ? (cell.closes[a]/cell.closes[b]).toFixed(5) : '待核验';
+      assert(display.includes(expected),row.key+mm);
+      assert(el.main.innerHTML.includes(expected),row.key+mm);
+    }
+  }
+  console.log('OK 15 combinations');
+});
