@@ -33,5 +33,7 @@
  "E31": "https://www.shfe.com.cn/reports/tradedata/datadownload/historicaldata/futures/202401/P020240119587093379978.zip",
  "E32": "https://www.shfe.com.cn/reports/tradedata/datadownload/historicaldata/futures/202401/P020240119587353273027.zip",
  "E33": "https://www.shfe.com.cn/reports/tradedata/datadownload/historicaldata/futures/202501/P020250103380580546440.zip",
- "E34": "https://www.shfe.com.cn/reports/tradedata/datadownload/historicaldata/futures/202601/P020260317382428557825.zip"
+ "E34": "https://www.shfe.com.cn/reports/tradedata/datadownload/historicaldata/futures/202601/P020260317382428557825.zip",
+ "SHFE": "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx{day}.dat",
+ "SINA": "AKShare futures_zh_daily_sina(symbol={contract})"
 }
