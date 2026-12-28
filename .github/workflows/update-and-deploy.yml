@@ -9,7 +9,9 @@ on:
     branches: [main]
     paths:
       - 'public/**'
-      - 'scripts/**'
+      - 'scripts/update_data.py'
+      - 'scripts/contract_closes.py'
+      - 'scripts/requirements.txt'
       - '.github/workflows/update-and-deploy.yml'
 
 permissions:
@@ -27,6 +29,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Setup Python 3.12
         uses: actions/setup-python@v5
@@ -38,8 +42,13 @@ jobs:
       - name: Install dependencies
         run: pip install -r scripts/requirements.txt
 
+      - name: Test close-only pricing
+        run: python3 -m unittest discover -s tests
+
       - name: Run daily futures updater
-        run: python3 scripts/update_data.py
+        run: |
+          python3 scripts/update_data.py
+          node tests/ratios.cjs < public/data/latest.json
 
       - name: Commit updated JSON if changed
         run: |

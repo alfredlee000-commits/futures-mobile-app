@@ -1,26 +1,18 @@
 #!/usr/bin/env python3
-"""
-第三代模型（G3）真实数据拉取与滚动回测引擎
-
-数据原则（严禁伪造）:
-  1. 公开日线与期现因子：通过 AKShare 实拉 2022–2026 年 J/JM/RB/I 真实日线，
-     并尝试采样生意社 100ppi 真实期现基差（futures_spot_price_daily）。
-     生成公开 CSV:
-       - public/data/j_jm_daily_2022_2026.csv
-       - public/data/j_jm_spot_basis_2022_2026.csv (仅写入真实返回行)
-  2. 周度焦企开工率 / 焦炭总库存（Mysteel/Wind 付费口径）:
-     自动检测 data/coke_weekly.csv；若存在真实连续周度数据，自动激活 S1/S2 完整 G3 回测；
-     否则仅运行【公开代理因子回测】并在报告中明确标注缺失项。
-  3. 严格防未来函数: 每个信号日 t0 仅使用 date < t0（或信号日当日收盘前已公布）的观测。
-"""
-
+"""按同一固定合约两腿收盘计算历史分布和 G3。原报告事件只用于历史复核。"""
 from __future__ import annotations
 
 import csv
 import datetime as dt
 import json
 import math
-import sys
+from concurrent.futures import ThreadPoolExecutor
+from collections import defaultdict
+
+if __package__:
+    from . import contract_closes as cc
+else:
+    import contract_closes as cc
 from pathlib import Path
 from typing import Any
 
@@ -78,101 +70,109 @@ def safe_float(val: Any) -> float | None:
         return None
 
 
-def fetch_daily_main_rows(ak: Any) -> list[dict[str, Any]]:
-    import pandas as pd
+def delivery(ym):
+    return dt.date(2000 + int(ym[:2]), int(ym[2:]), 1)
 
-    series_map: dict[str, dict[str, dict[str, float]]] = {}
-    for code, sym in (("J", "J0"), ("JM", "JM0"), ("RB", "RB0"), ("I", "I0")):
-        df = ak.futures_main_sina(symbol=sym)
-        if df is None or len(df) == 0:
-            raise RuntimeError(f"{sym} 返回空数据")
-        dcol = "日期" if "日期" in df.columns else df.columns[0]
-        scol = "动态结算价" if "动态结算价" in df.columns else None
-        ccol = "收盘价" if "收盘价" in df.columns else "close"
-        vcol = "成交量" if "成交量" in df.columns else None
-        oicol = "持仓量" if "持仓量" in df.columns else None
 
-        df = df.copy()
-        df[dcol] = pd.to_datetime(df[dcol]).dt.strftime("%Y-%m-%d")
-        df = df[df[dcol] >= "2021-09-01"].sort_values(dcol)
+def window(ym):
+    d = delivery(ym)
+    return dt.date(d.year - int(d.month==1), (d.month-5)%12+1, 1), d-dt.timedelta(days=7)
 
-        mp: dict[str, dict[str, float]] = {}
-        for _, r in df.iterrows():
-            px = None
-            if scol and pd.notna(r[scol]) and float(r[scol]) > 0:
-                px = float(r[scol])
-            elif ccol in df.columns and pd.notna(r[ccol]) and float(r[ccol]) > 0:
-                px = float(r[ccol])
-            if px is None:
-                continue
-            mp[str(r[dcol])] = {
-                "p": px,
-                "v": float(r[vcol]) if vcol and pd.notna(r[vcol]) else 0.0,
-                "oi": float(r[oicol]) if oicol and pd.notna(r[oicol]) else 0.0,
-            }
-        series_map[code] = mp
 
-    dates = sorted(set(series_map["J"]) & set(series_map["JM"]) & set(series_map["RB"]) & set(series_map["I"]))
-    rows: list[dict[str, Any]] = []
-    ratios_log: list[float] = []
-    coke_margins: list[float] = []
-    j_oi_hist: list[float] = []
-    jm_oi_hist: list[float] = []
-
-    for idx, d in enumerate(dates):
-        jp = series_map["J"][d]["p"]
-        jmp = series_map["JM"][d]["p"]
-        rbp = series_map["RB"][d]["p"]
-        ip = series_map["I"][d]["p"]
-        j_oi = series_map["J"][d]["oi"]
-        jm_oi = series_map["JM"][d]["oi"]
-        ratio = jp / jmp
-        lr = math.log(ratio)
-        coke_m = jp - 1.33 * jmp
-        rb_m = rbp - (0.5 * jp + 1.6 * ip) / 0.9 - 900.0
-
-        # Rolling strictly trailing stats (previous 60 trading days before today)
-        z60 = None
-        m60 = None
-        coke_m_chg10 = None
-        oi_skew_chg10 = None
-        if len(ratios_log) >= 60:
-            win = ratios_log[-60:]
-            m60 = median(win)
-            sd60 = stdev(win)
-            z60 = (lr - m60) / sd60 if sd60 > 0 else 0.0
-        if len(coke_margins) >= 10:
-            coke_m_chg10 = coke_m - coke_margins[-10]
-        if len(j_oi_hist) >= 10 and jm_oi_hist[-10] > 0 and jm_oi > 0:
-            oi_skew_chg10 = (j_oi / jm_oi) - (j_oi_hist[-10] / jm_oi_hist[-10])
-
-        ratios_log.append(lr)
-        coke_margins.append(coke_m)
-        j_oi_hist.append(j_oi)
-        jm_oi_hist.append(jm_oi)
-
-        if d >= "2022-01-01":
+def contract_rows(ym, book):
+    # All statistics and all exits must stay inside one fixed delivery.
+    first, last = window(ym)
+    dates = sorted(set.intersection(*(set(book[k]) for k in cc.CODES)))
+    rows, logs, margins, oi_ratios = [], [], [], []
+    for day in dates:
+        if day > last.isoformat():
+            break
+        px = {k: book[k][day]["close"] for k in cc.CODES}
+        vol = {k: book[k][day]["volume"] for k in cc.CODES}
+        oi = {k: book[k][day]["oi"] for k in cc.CODES}
+        ratios = {}
+        for pair in cc.PAIRS:
+            a,b = pair.split("/")
+            ratios[pair.replace("/", "_")] = px[a]/px[b]
+        lr = math.log(ratios["J_JM"])
+        margin = px["J"]-1.33*px["JM"]
+        skew = oi["J"]/oi["JM"] if oi["J"] is not None and (oi["JM"] or 0)>0 else None
+        sd = stdev(logs[-60:]) if len(logs)>=60 else 0
+        z = (lr-median(logs[-60:]))/sd if sd else None
+        if day >= first.isoformat():
             rows.append({
-                "date": d,
-                "J": round(jp, 2),
-                "JM": round(jmp, 2),
-                "RB": round(rbp, 2),
-                "I": round(ip, 2),
-                "J_JM": round(ratio, 5),
-                "RB_J": round(rbp / jp, 5),
-                "RB_I": round(rbp / ip, 5),
-                "J_I": round(jp / ip, 5),
-                "J_margin_proxy": round(coke_m, 2),
-                "RB_margin_proxy": round(rb_m, 2),
-                "J_margin_chg10d": round(coke_m_chg10, 2) if coke_m_chg10 is not None else "",
-                "J_vol": int(series_map["J"][d]["v"]),
-                "JM_vol": int(series_map["JM"][d]["v"]),
-                "J_oi": int(j_oi),
-                "JM_oi": int(jm_oi),
-                "J_JM_oi_ratio_chg10d": round(oi_skew_chg10, 4) if oi_skew_chg10 is not None else "",
-                "z60_log_J_JM": round(z60, 3) if z60 is not None else "",
+                "date": day, "contractYm": ym, "priceField": "close", **px, **ratios,
+                **{k+"_vol":vol[k] for k in cc.CODES}, "J_oi":oi["J"], "JM_oi":oi["JM"],
+                "J_margin_proxy":round(margin, 2),
+                "RB_margin_proxy":round(px["RB"]-(0.5*px["J"]+1.6*px["I"])/0.9-900,2),
+                "J_margin_chg10d":round(margin-margins[-10], 2) if len(margins)>=10 else None,
+                "J_JM_oi_ratio_chg10d": (skew-oi_ratios[-10] if skew is not None and
+                    len(oi_ratios)>=10 and oi_ratios[-10] is not None else None),
+                "z60_log_J_JM":z, "median_log":median(logs[-60:]) if sd else None,
+                "sd_log":sd if sd else None,
             })
+        logs.append(lr)
+        margins.append(margin)
+        oi_ratios.append(skew)
     return rows
+
+
+def fetch_history(ak, end):
+    end_date = dt.date.fromisoformat(end)
+    months = [f"{y%100:02d}{m}" for y in range(2016, end_date.year+2) for m in cc.MONTHS]
+    months = [ym for ym in months if window(ym)[0] <= end_date]
+    # Past deliveries are immutable in normal weekly refreshes. Only reuse a validated
+    # close-only archive. Retry any missing window on every run.
+    cache = defaultdict(list)
+    if DAILY_CSV_PATH.exists():
+        with DAILY_CSV_PATH.open(encoding="utf-8-sig") as f:
+            for r in csv.DictReader(f):
+                if r.get("priceField")!="close" or r.get("contractYm") not in months:
+                    continue
+                item = {k: v if k in ("date","contractYm","priceField") else cc.number(v) for k,v in r.items()}
+                if item["date"]<=end:
+                    cache[item["contractYm"]].append(item)
+
+    def load(ym):
+        prev = cache[ym]
+        if prev and delivery(ym)<=end_date and len(prev)>=65 and (
+                window(ym)[1]-dt.date.fromisoformat(prev[-1]["date"])).days<=5:
+            return prev
+        fresh = contract_rows(ym, cc.fixed(ak, ym, end))
+        if prev and (not fresh or prev[-1]["date"]>fresh[-1]["date"] or len(prev)>len(fresh)):
+            print("[WARN] 保留同合约收盘价历史", ym)
+            return prev
+        return fresh
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        batches = list(pool.map(load, months))
+    missing = [ym for ym, batch in zip(months,batches) if not batch]
+    return [row for batch in batches for row in batch], missing
+
+
+def quantiles(rows, end):
+    results = {}
+    for mm in cc.MONTHS:
+        # Latest ten completed delivery years, never include future days or the live contract.
+        year = int(end[:4]) - int(end[5:7] <= mm)
+        selected = [r for r in rows if r["contractYm"].endswith(mm) and
+                    year-9 <= delivery(r["contractYm"]).year <= year]
+        stats = {}
+        for pair in cc.PAIRS:
+            a,b = pair.split("/")
+            valid = [r for r in selected if min(r[a+"_vol"] or 0,r[b+"_vol"] or 0)>=100]
+            if not valid:
+                continue
+            values = sorted(r[a]/r[b] for r in valid)
+            def pct(p):
+                pos = (len(values)-1)*p/100
+                i = int(pos)
+                return values[i] + (values[math.ceil(pos)]-values[i])*(pos-i)
+            stats[pair] = {"n":len(values), "from":valid[0]["date"], "to":valid[-1]["date"],
+                           "contracts":sorted(set(r["contractYm"] for r in valid)),
+                           **{f"p{p}":pct(p) for p in (10,25,50,75,90)}}
+        results["m"+mm] = stats
+    return results
 
 
 def fetch_spot_basis_samples(ak: Any, event_dates: list[str]) -> list[dict[str, Any]]:
@@ -212,41 +212,25 @@ def fetch_spot_basis_samples(ak: Any, event_dates: list[str]) -> list[dict[str, 
     return out
 
 
-def run_rolling_proxy_backtest(daily_rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """
-    基于真实 2022–2026 主力连续日线做无未来函数滚动事件检验（公开代理版）。
-    规则:
-      - 严格用 t0 之前 60 日对数比值中位数/标准差计算 Z = z60_log_J_JM
-      - |Z| >= 1.5 触发，冷却期 25 个交易日（避免同波段重复计数）
-      - 向前 20 个交易日：若先触及中枢记 R，先再扩大 1σ 记 A，否则记 T
-      - 对比:
-          (a) 全部做回归（基线）
-          (b) S0 焦化利润代理对齐（J_margin_chg10d 与回归方向一致：低位企稳回升 / 高位承压回落）
-          (c) S0 + S1 持仓结构代理（J/JM 持仓比 10 日变化支持同向资金行为）
-    """
-    events: list[dict[str, Any]] = []
+def contract_events(daily_rows):
+    """退出后第十个交易日起可再入场。每笔保留完整的同合约观察期。"""
+    if len({r["contractYm"] for r in daily_rows}) > 1:
+        raise ValueError("禁止跨合约窗口")
+    events = []
     n = len(daily_rows)
     i = 0
-    while i < n - 21:
+    while i + 20 < n:
         row = daily_rows[i]
-        z = safe_float(row.get("z60_log_J_JM"))
-        mchg = safe_float(row.get("J_margin_chg10d"))
-        oichg = safe_float(row.get("J_JM_oi_ratio_chg10d"))
-        if z is None or abs(z) < 1.5:
+        z = safe_float(row["z60_log_J_JM"])
+        mchg = safe_float(row["J_margin_chg10d"])
+        oichg = safe_float(row["J_JM_oi_ratio_chg10d"])
+        if z is None or abs(z)<1.5 or row["date"]<"2022-01-01":
             i += 1
             continue
-
-        # Freeze boundaries using strictly prior 60 days
-        prev_lrs = [math.log(daily_rows[k]["J_JM"]) for k in range(max(0, i - 60), i)]
-        if len(prev_lrs) < 60:
+        med, sd = row["median_log"], row["sd_log"]
+        if not sd or med is None:
             i += 1
             continue
-        med = median(prev_lrs)
-        sd = stdev(prev_lrs)
-        if sd <= 0:
-            i += 1
-            continue
-
         entry_lr = math.log(row["J_JM"])
         direction = -1 if z > 0 else 1  # +1 做多比值 (低位回归), -1 做空比值 (高位回归)
         target_lr = med
@@ -273,7 +257,7 @@ def run_rolling_proxy_backtest(daily_rows: list[dict[str, Any]]) -> dict[str, An
         s1_aligned = (oichg is not None) and ((direction == 1 and oichg >= 0) or (direction == -1 and oichg <= 0))
 
         events.append({
-            "date": row["date"],
+            "date": row["date"], "contractYm": row["contractYm"],
             "exitDate": daily_rows[exit_idx]["date"],
             "days": exit_idx - i,
             "ratio": row["J_JM"],
@@ -287,6 +271,21 @@ def run_rolling_proxy_backtest(daily_rows: list[dict[str, Any]]) -> dict[str, An
             "rbMarginProxy": row["RB_margin_proxy"],
         })
         i = exit_idx + 10  # 冷却 10 个交易日
+
+    return events
+
+
+def run_rolling_proxy_backtest(daily_rows):
+    by_month = defaultdict(list)
+    for row in daily_rows:
+        if row.get("priceField") != "close":
+            raise ValueError("缺少收盘价标识")
+        if row["date"] >= "2022-01-01":
+            by_month[row["contractYm"]].append(row)
+    events = [e for batch in by_month.values() for e in contract_events(batch)]
+    daily_rows = [r for batch in by_month.values() for r in batch]
+    if not daily_rows:
+        raise ValueError("无 2022 年以来固定合约收盘价")
 
     def summarize(lst: list[dict[str, Any]], name: str) -> dict[str, Any]:
         if not lst:
@@ -309,14 +308,14 @@ def run_rolling_proxy_backtest(daily_rows: list[dict[str, Any]]) -> dict[str, An
     return {
         "window": f"{daily_rows[0]['date']} 至 {daily_rows[-1]['date']}",
         "tradingDays": len(daily_rows),
-        "signalRule": "主力连续 J0/JM0，t0 前 60 日滚动 |Z|≥1.5，止盈回中枢/止损再扩 1σ/最长 20 交易日，扣 4bp 成本占位",
+        "signalRule": "固定同交割月 J/JM 收盘价，不跨合约，t0 前 60 日滚动 |Z|≥1.5，止盈回中枢/止损再扩 1σ/最长 20 交易日，扣 4bp 成本占位",
         "eventCount": len(events),
         "summaries": [
             summarize(events, "全部做回归（基线）"),
             summarize([e for e in events if e["s0Aligned"]], "G3 公开代理 · S0 利润动量对齐"),
             summarize([e for e in events if e["s0Aligned"] and e["s1Aligned"]], "G3 公开代理 · S0＋S1 持仓行为对齐"),
         ],
-        "recentEvents": events[-12:],
+        "events": events, "recentEvents": events[-12:],
     }
 
 
@@ -372,7 +371,7 @@ def evaluate_user_weekly_csv(csv_path: Path) -> dict[str, Any]:
         "matched": len(matched),
         "aligned": {"n": len(al), "r": sum(1 for x in al if x["out"] == "回归"), "pnl": sum(x["pnl"] for x in al)},
         "misaligned": {"n": len(nal), "r": sum(1 for x in nal if x["out"] == "回归"), "pnl": sum(x["pnl"] for x in nal)},
-        "note": "已基于用户导入的真实周度数据完成 S1/S2 严格防未来函数对齐。",
+        "note": "已对原报告历史事件分组。",
     }
 
 
@@ -391,10 +390,14 @@ def main() -> int:
         import akshare as ak
     except ImportError as exc:
         print(f"[SKIP] 未安装 akshare: {exc}")
-        return 0
+        return 1
 
-    print("[INFO] 拉取 2022–2026 真实主力连续日线（J0/JM0/RB0/I0）...")
-    daily_rows = fetch_daily_main_rows(ak)
+    end = cc.completed_day(dt.datetime.now(cc.CST))
+    daily_rows, missing = fetch_history(ak, end)
+    if not daily_rows:
+        raise RuntimeError("固定合约历史缺失，停止发布")
+    print(f"[INFO] 固定合约收盘价 {len(daily_rows)} 行，缺失 {missing}")
+    stats = quantiles(daily_rows, end)
     write_csv(DAILY_CSV_PATH, daily_rows)
     print(f"[OK] 写入 {DAILY_CSV_PATH} ({len(daily_rows)} 行)")
 
@@ -412,6 +415,7 @@ def main() -> int:
 
     result = {
         "generatedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "ratioBasis":cc.BASIS, "quantiles":stats, "missing":missing,
         "honestNote": "本回测完全基于 AKShare 实拉公开数据（日线/持仓/盘面利润代理）；不含任何伪造的 Mysteel 付费周度开工率/总库存数据。",
         "dailyCsvRows": len(daily_rows),
         "basisCsvRows": len(basis_rows),
@@ -427,6 +431,7 @@ def main() -> int:
         latest = json.loads(LATEST_PATH.read_text(encoding="utf-8"))
         latest.setdefault("gen3Model", {})["liveBacktest"] = {
             "generatedAt": result["generatedAt"],
+            "ratioBasis":cc.BASIS, "quantiles":stats, "missing":missing,
             "dailyCsvRows": result["dailyCsvRows"],
             "basisCsvRows": result["basisCsvRows"],
             "publicProxyBacktest": bt_proxy,
