@@ -5217,6 +5217,232 @@
         "counterHit": true
       },
       "summary": "当前吨焦亏损 -38 元提供一定成本支撑激励，但 247 家日均铁水降至 224.49 万吨（-2.31）仍构成需求端反向约束，且蒙古降雪属短期扰动。等待 2027-01 开窗重估中枢与连续周度开工/库存确认。"
+    },
+    "liveBacktest": {
+      "generatedAt": "2026-12-28T16:49:00Z",
+      "dailyCsvRows": 1208,
+      "basisCsvRows": 36,
+      "publicProxyBacktest": {
+        "window": "2022-01-04 至 2026-12-28",
+        "tradingDays": 1208,
+        "signalRule": "主力连续 J0/JM0，t0 前 60 日滚动 |Z|≥1.5，止盈回中枢/止损再扩 1σ/最长 20 交易日，扣 4bp 成本占位",
+        "eventCount": 36,
+        "summaries": [
+          {
+            "name": "全部做回归（基线）",
+            "n": 36,
+            "r": 8,
+            "a": 13,
+            "t": 15,
+            "revertRate": 22.2,
+            "winRate": 55.6,
+            "avgBp": 41.7,
+            "totalBp": 1501.0
+          },
+          {
+            "name": "G3 公开代理 · S0 利润动量对齐",
+            "n": 9,
+            "r": 1,
+            "a": 4,
+            "t": 4,
+            "revertRate": 11.1,
+            "winRate": 44.4,
+            "avgBp": -202.0,
+            "totalBp": -1817.8
+          },
+          {
+            "name": "G3 公开代理 · S0＋S1 持仓行为对齐",
+            "n": 6,
+            "r": 1,
+            "a": 2,
+            "t": 3,
+            "revertRate": 16.7,
+            "winRate": 66.7,
+            "avgBp": 35.2,
+            "totalBp": 211.2
+          }
+        ],
+        "recentEvents": [
+          {
+            "date": "2025-05-13",
+            "exitDate": "2025-05-29",
+            "days": 12,
+            "ratio": 1.66553,
+            "z": 1.84,
+            "side": "高位",
+            "outcome": "A",
+            "retBp": -462.3,
+            "s0Aligned": true,
+            "s1Aligned": false,
+            "jMarginProxy": 293.92,
+            "rbMarginProxy": 99.33
+          },
+          {
+            "date": "2025-07-21",
+            "exitDate": "2025-07-23",
+            "days": 2,
+            "ratio": 1.61895,
+            "z": -1.89,
+            "side": "低位",
+            "outcome": "A",
+            "retBp": -550.3,
+            "s0Aligned": false,
+            "s1Aligned": false,
+            "jMarginProxy": 280.57,
+            "rbMarginProxy": 6.11
+          },
+          {
+            "date": "2025-08-06",
+            "exitDate": "2025-09-03",
+            "days": 20,
+            "ratio": 1.36398,
+            "z": -3.08,
+            "side": "低位",
+            "outcome": "T",
+            "retBp": 511.8,
+            "s0Aligned": false,
+            "s1Aligned": false,
+            "jMarginProxy": 40.84,
+            "rbMarginProxy": 5.83
+          },
+          {
+            "date": "2025-10-30",
+            "exitDate": "2025-11-18",
+            "days": 13,
+            "ratio": 1.38444,
+            "z": -1.89,
+            "side": "低位",
+            "outcome": "R",
+            "retBp": 255.9,
+            "s0Aligned": false,
+            "s1Aligned": false,
+            "jMarginProxy": 70.66,
+            "rbMarginProxy": -207.56
+          },
+          {
+            "date": "2025-12-02",
+            "exitDate": "2025-12-04",
+            "days": 2,
+            "ratio": 1.4783,
+            "z": 1.99,
+            "side": "高位",
+            "outcome": "A",
+            "retBp": -297.5,
+            "s0Aligned": false,
+            "s1Aligned": false,
+            "jMarginProxy": 162.31,
+            "rbMarginProxy": -53.89
+          },
+          {
+            "date": "2025-12-18",
+            "exitDate": "2026-01-19",
+            "days": 20,
+            "ratio": 1.54558,
+            "z": 3.14,
+            "side": "高位",
+            "outcome": "T",
+            "retBp": 469.6,
+            "s0Aligned": false,
+            "s1Aligned": true,
+            "jMarginProxy": 238.86,
+            "rbMarginProxy": -111.94
+          },
+          {
+            "date": "2026-03-24",
+            "exitDate": "2026-04-01",
+            "days": 6,
+            "ratio": 1.43174,
+            "z": -2.14,
+            "side": "低位",
+            "outcome": "R",
+            "retBp": 423.5,
+            "s0Aligned": false,
+            "s1Aligned": true,
+            "jMarginProxy": 128.54,
+            "rbMarginProxy": -220.44
+          },
+          {
+            "date": "2026-04-16",
+            "exitDate": "2026-05-19",
+            "days": 20,
+            "ratio": 1.37672,
+            "z": -4.34,
+            "side": "低位",
+            "outcome": "T",
+            "retBp": 604.9,
+            "s0Aligned": false,
+            "s1Aligned": false,
+            "jMarginProxy": 57.61,
+            "rbMarginProxy": -101.72
+          },
+          {
+            "date": "2026-06-08",
+            "exitDate": "2026-06-11",
+            "days": 3,
+            "ratio": 1.40185,
+            "z": -1.75,
+            "side": "低位",
+            "outcome": "R",
+            "retBp": 510.8,
+            "s0Aligned": false,
+            "s1Aligned": false,
+            "jMarginProxy": 104.69,
+            "rbMarginProxy": -226.5
+          },
+          {
+            "date": "2026-06-26",
+            "exitDate": "2026-07-20",
+            "days": 16,
+            "ratio": 1.55734,
+            "z": 1.89,
+            "side": "高位",
+            "outcome": "R",
+            "retBp": 668.4,
+            "s0Aligned": false,
+            "s1Aligned": false,
+            "jMarginProxy": 282.47,
+            "rbMarginProxy": -201.33
+          },
+          {
+            "date": "2026-08-12",
+            "exitDate": "2026-09-09",
+            "days": 20,
+            "ratio": 1.29498,
+            "z": -4.86,
+            "side": "低位",
+            "outcome": "T",
+            "retBp": 50.4,
+            "s0Aligned": false,
+            "s1Aligned": false,
+            "jMarginProxy": -51.59,
+            "rbMarginProxy": -204.72
+          },
+          {
+            "date": "2026-11-10",
+            "exitDate": "2026-12-04",
+            "days": 18,
+            "ratio": 1.37335,
+            "z": 1.56,
+            "side": "高位",
+            "outcome": "A",
+            "retBp": -331.8,
+            "s0Aligned": true,
+            "s1Aligned": true,
+            "jMarginProxy": 60.84,
+            "rbMarginProxy": -157.39
+          }
+        ]
+      },
+      "weeklyCsvStatus": {
+        "present": false,
+        "rows": 0,
+        "note": "尚未上传 Mysteel/Wind 连续周度焦企开工率与焦炭总库存 CSV（data/coke_weekly.csv）"
+      },
+      "csvFiles": {
+        "daily": "./data/j_jm_daily_2022_2026.csv",
+        "template": "./data/coke_weekly_template.csv",
+        "basis": "./data/j_jm_spot_basis_2022_2026.csv"
+      }
     }
   }
 }
