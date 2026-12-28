@@ -1,8 +1,9 @@
-const CACHE_NAME = 'futures-kb-pwa-close-v5';
+const CACHE_NAME = 'futures-kb-pwa-close-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './lab.js',
   './app.js',
   './manifest.json',
   './icons/icon-192.png',

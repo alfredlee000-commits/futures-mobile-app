@@ -7,9 +7,9 @@ import statistics
 from pathlib import Path
 
 if __package__:
-    from . import contract_closes as cc
+    from . import contract_closes as cc, research
 else:
-    import contract_closes as cc
+    import contract_closes as cc, research
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "public/data/latest.json"
 
@@ -18,12 +18,12 @@ def upcoming_159_months(ref):
     # 月份面板保留临近交割的合约，159 观察按原有 15 日规则提前切换。
     seq = [dt.date(y, m, 1) for y in range(ref.year, ref.year + 3) for m in (1, 5, 9)]
     mapping = {mm: next(d.strftime("%y%m") for d in seq
-                        if d >= ref.replace(day=1) and d.strftime("%m") == mm) for mm in cc.MONTHS}
+                        if d > ref and d.strftime("%m") == mm) for mm in cc.MONTHS}
     front, nxt = [d.strftime("%y%m") for d in seq if d > ref + dt.timedelta(days=15)][:2]
     return front, nxt, mapping
 
 
-def update_dataset(data, ak, now):
+def update_dataset(data, ak, now, *, publish=False):
     end = cc.completed_day(now)
     meta = data["meta"]
     main = {}
@@ -70,7 +70,7 @@ def update_dataset(data, ak, now):
         for obsolete in ("mainLatest", "mainUpdatedAt", "history"):
             pair.pop(obsolete, None)
         for mm, ym in mapping.items():
-            hist = cc.ratio_series(books[ym], key)[-60:]
+            hist = cc.ratio_series(books[ym], key)[-61:]
             last = hist[-1] if hist and hist[-1]["d"] == market else None
             cell = {"contractYm": ym, "priceField": "close", "status": "live" if last else "missing",
                     "updatedAt": market if last else None, "latest": last["v"] if last else None,
@@ -106,6 +106,13 @@ def update_dataset(data, ak, now):
         ratios=dict(status=mode, updatedAt=market, note=f"AKShare 新浪固定合约收盘价 {count}/15"),
         cycle159=dict(status=n["status"], updatedAt=n["updatedAt"], note=f"{nxt} 固定合约收盘比"))
     print(label, mapping)
+    data.pop("lab",None)
+    if publish:
+        validate_schema(data)
+        lab,events = research.build(data,books,end)
+        data["lab"]=research.add_summaries(lab,events)
+        research.save_events(events)
+        print("Research",lab["signals"],"first extremes",lab["events"],"entries",lab["gaps"],"censored")
     return data
 
 
@@ -147,7 +154,7 @@ def main():
     data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
     if not args.validate_only:
         import akshare as ak
-        update_dataset(data, ak, dt.datetime.now(cc.CST))
+        update_dataset(data, ak, dt.datetime.now(cc.CST), publish=not args.dry_run)
     validate_schema(data)
     if not args.dry_run and not args.validate_only:
         DATA_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False)+"\n", encoding="utf-8")

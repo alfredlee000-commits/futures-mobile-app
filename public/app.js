@@ -189,9 +189,15 @@
     sources: '自动更新状态'
   };
 
+  function readRoute(hash) {
+    const [name,tab]=hash.replace(/^#/,'').split('/');
+    if (name==='ratios' && (['live','q10y','retest'].includes(tab)||Object.hasOwn(window.research.tabs,tab))) ratioTab=tab;
+    return Object.hasOwn(TITLES,name)?name:'overview';
+  }
   function go(nextRoute) {
     route = TITLES[nextRoute] ? nextRoute : 'overview';
-    if (location.hash !== `#${route}`) history.replaceState(null, '', `#${route}`);
+    const hash=route==='ratios'?'#ratios/'+ratioTab:'#'+route;
+    if (location.hash !== hash) history.replaceState(null,'',hash);
     render();
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
@@ -243,6 +249,7 @@
     const cPri = cssVar('--primary', '#3b82f6');
 
     return `
+      <div class="seg">${Object.entries(window.research.tabs).map(([k,t])=>`<button onclick="window.__app.openLab('${k}')">${t}</button>`).join('')}</div>
       ${showInstall ? `
         <div class="install-banner">
           <div class="list-main">
@@ -322,10 +329,10 @@
       </div>
 
       <div class="grid-2">
-        <button class="card card-tight" style="text-align:left;cursor:pointer" onclick="window.__app.go('snap2705')">
-          <div class="xxs muted">Mysteel 12-18 铁水</div>
-          <div class="tabular" style="font-size:17px;font-weight:700;margin-top:4px">224.49 万吨</div>
-          <div class="xxs neg" style="margin-top:2px">周减 2.31 · 盈利率 9.52%</div>
+        <button class="card card-tight" style="text-align:left;cursor:pointer" onclick="window.__app.openLab('industry')">
+          <div class="xxs muted">247 家铁水 · ${esc(data.lab?.industry.hot?.date||'待补')}</div>
+          <div class="tabular" style="font-size:17px;font-weight:700;margin-top:4px">${data.lab?.industry.hot?.value??'—'} 万吨/日</div>
+          <div class="xxs muted">钢厂盈利率 ${data.lab?.industry.mills?.value??'—'}% →</div>
         </button>
         <button class="card card-tight" style="text-align:left;cursor:pointer" onclick="window.__app.go('rebar')">
           <div class="xxs muted">螺纹盘面利润</div>
@@ -345,14 +352,19 @@
         <button class="${ratioTab==='retest'?'active':''}" onclick="window.__app.setRatioTab('retest')">五组再检验</button>
       </div>
     `;
+    const lab=data.lab, panel=lab?.months?.[ratioMonth];
+    const nav=seg+window.research.nav(ratioTab);
+    if (Object.hasOwn(window.research.tabs,ratioTab))
+      return nav+monthTabs()+window.research.view(ratioTab,data,ratioMonth,esc);
+    const start=nav+monthTabs()+(panel ? window.research.header(panel) : '');
     if (ratioTab === 'q10y') {
-      return seg + monthTabs() + '<div class="card"><div class="card-title">同交割月收盘比值分布</div>' +
-        data.ratios.map(r => {
-          const q = closeStats(r.key);
-          return `<div style="padding:12px 0;border-bottom:1px solid var(--border)">
-            <b>${r.key}</b>　${q ? esc(q.from)+' 至 '+esc(q.to)+' · '+q.contracts.length+' 个合约 / '+q.n+' 日' : '待重算'}
-            <div class="xs muted tabular">${q ? ['p10','p25','p50','p75','p90'].map(k=>k.toUpperCase()+' '+fmtClose(q[k])).join('　') : '旧统计未参与比较'}</div></div>`;
-        }).join('') + '<p class="xs muted">按已完成的同月合约分组，最多近十个交割年。仅统计交割前四个月至月初前七天、双腿各成交至少 100 手的共同交易日。缺年不补。</p></div>';
+      return start + data.ratios.map(r=>{
+        const q=closeStats(r.key);
+        return `<div class="card lab"><div class="card-title">${r.key} · ${fmtClose(quote(r.key)?.latest)}</div>
+          <p class="xs muted">${referenceText(quote(r.key),q)}</p>
+          ${q?.p50?'<div class="lab-grid">'+[1,5,10,25,50,75,90,95,99].map(x=>'<div><small>P'+x+'</small><br><b>'+fmtClose(q['p'+x])+'</b></div>').join('')+'</div>':''}
+          <p class="xs muted">交割合约　${q?.contracts.join('、')||'无'}</p></div>`;
+      }).join('')+'<div class="card xs muted">仅比较相同交割月份、相同剩余期限的前十个交割年。每腿成交至少 100 手。至少 3 个独立交割年和 30 个观察日，缺年不补。Z 按对数比值计算。</div>';
     }
     if (ratioTab === 'retest') {
       const cr = data.research.retest.crossRatios;
@@ -387,7 +399,7 @@
       `;
     }
 
-    return seg + monthTabs() + data.ratios.map(r => {
+    return start + data.ratios.map(r => {
       const m = quote(r.key);
       const q = closeStats(r.key);
       const [a,b] = r.key.split('/');
@@ -415,12 +427,17 @@
     return m;
   }
   function closeStats(key) {
-    const stats = data.gen3Model?.liveBacktest;
-    return stats?.ratioBasis===BASIS ? stats.quantiles?.[ratioMonth]?.[key] : null;
+    const lab=data.lab, m=lab?.months?.[ratioMonth];
+    if (lab?.basis!==BASIS || lab.date!==data.meta.cutoffs.market || m?.ym!==quote(key)?.contractYm) return null;
+    return m?.pairs[key]?.q;
   }
   function referenceText(m,q) {
-    if (!m || !q?.p50) return '同月收盘价基准待核验';
-    return `同月 P50 ${fmtClose(q.p50)}（${q.contracts.length} 个合约 / ${q.n} 日） · 偏离 ${fmtSign((m.latest/q.p50-1)*100,2,'%')}`;
+    if (!m || !q) return '同月同期限收盘价基准待核验';
+    const n=q.contracts.length+' 个合约 / '+q.n+' 日';
+    if (!q.p50) return n+' · 样本不足';
+    const stats=Object.values(data.lab.months[ratioMonth].pairs).find(p=>p.q===q);
+    const rank=!stats?.liquid ? '量仓不足，仅供观察' : data.lab.end!==m.updatedAt ? '更新延迟' : '分位 '+q.rank.toFixed(1)+'% · Z '+(Number.isFinite(q.z)?q.z.toFixed(2):'—');
+    return `${rank} · P50 ${fmtClose(q.p50)} · ${n} · 偏离 ${fmtSign((m.latest/q.p50-1)*100,2,'%')}`;
   }
 
   // ---- CYCLE 159 (3 Tabs: query / decomp / trades) ----
@@ -616,7 +633,7 @@
         </p>
 
         ${bt ? `
-          <div class="xxs muted tabular" style="margin-bottom:6px">样本：${esc(bt.window)}（${bt.tradingDays} 交易日 · ${bt.eventCount} 次 |Z|≥1.5 事件 · 扣 4bp 假设成本，缺失窗口 ${lb.missing?.join("、") || "无"}）</div>
+          <div class="xxs muted tabular" style="margin-bottom:6px">样本：${esc(bt.window)}（${bt.tradingDays} 交易日 · ${bt.eventCount} 次 |Z|≥1.5 事件 · 扣 4bp 假设成本，四品种归档缺失窗口 ${lb.missing?.join("、") || "无"}）</div>
           <div class="table-wrap" style="margin-bottom:10px">
             <table>
               <thead><tr><th class="sticky-col">方案（固定合约收盘）</th><th class="tr-num">笔数</th><th class="tr-num">先回归</th><th class="tr-num">胜率</th><th class="tr-num">均bp</th></tr></thead>
@@ -681,9 +698,10 @@
         <p class="xs muted" style="margin:0;line-height:1.6">${esc(g3.coreThesis)}</p>
       </div>
 
-      <!-- Interactive Gen-3 Scorer -->
+      <button class="btn btn-primary" onclick="window.__app.openLab('industry')">查看最新产业数据与基差</button>
+      <p class="xs muted">旧事件复核须填 published（实际发布日期）和 source_note，开工与库存周变均不可缺。</p>
       <div class="card">
-        <div class="card-title" style="margin-bottom:8px">交互式 G3 门控评估器（默认 2705 现状）</div>
+        <div class="card-title" style="margin-bottom:8px">交互式 G3 门控评估器（旧案例参数）</div>
         <div id="g3-out" class="kpi-box" style="margin-bottom:12px">${g3OutHtml()}</div>
         <div style="display:flex;flex-direction:column;gap:10px">
           <label class="fl"><span>S0 利润激励（权重 25%）：<b id="g3-l-inc" class="tabular">${g3Inputs.incentive}</b></span>
@@ -1235,7 +1253,9 @@
   window.__app = {
     go, closeSheet, showInstallGuide, triggerInstall,
     dismissInstall() { local.installDismissed = true; saveLocal(); render(); },
-    setRatioTab(t) { ratioTab = t; render(); },
+    openLab(tab) { ratioTab=tab; go('ratios'); },
+    lab(k,v) { window.research.set(k,v); render(); },
+    setRatioTab(t) { ratioTab = t; go('ratios'); },
     setRatioMonth(m) { ratioMonth = m; render(); },
     set159Tab(t) { c159Tab = t; render(); },
     setCondTab(t) { condTab = t; render(); },
@@ -1270,31 +1290,43 @@
       reader.onload = () => {
         try {
           const text = String(reader.result || '').replace(/^\uFEFF/, '');
+          const fields = line => {
+            const cols=['']; let quoted=false;
+            for(let i=0;i<line.length;i++){
+              if(line[i]==='"'){
+                if(quoted && line[i+1]==='"'){cols[cols.length-1]+='"';i++;}
+                else quoted=!quoted;
+              } else if(line[i]===',' && !quoted) cols.push('');
+              else cols[cols.length-1]+=line[i];
+            }
+            if(quoted) throw Error('CSV 引号不匹配');
+            return cols.map(s=>s.trim());
+          };
           const lines = text.split(/\r?\n/).filter(l => l.trim());
           if (lines.length < 2) { toast('CSV 行数不足'); return; }
-          const headers = lines[0].split(',').map(s => s.trim());
+          const headers = fields(lines[0]);
           const rows = lines.slice(1).map(l => {
-            const cols = l.split(',').map(s => s.trim());
+            const cols = fields(l);
             const obj = {};
             headers.forEach((h, i) => { obj[h] = cols[i] ?? ''; });
             return obj;
           });
           const events = data?.research?.conditional?.cokeProfit12 || [];
-          const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
-          const rowsSorted = rows.filter(r => r.date).sort((a, b) => a.date.localeCompare(b.date));
+          const num = v => { const n = v==null || v.trim()==="" ? NaN : Number(v); return Number.isFinite(n) ? n : null; };
+          const rowsSorted = rows.filter(r => r.date && r.published && r.source_note && r.date<=r.published).sort((a,b)=>a.published.localeCompare(b.published));
           const matched = [];
           events.forEach(ev => {
             const sd = new Date(ev.sig + 'T00:00:00Z').getTime();
             const cands = rowsSorted.filter(r => {
               const rd = new Date((r.date || '').slice(0, 10) + 'T00:00:00Z').getTime();
               const diffDays = (sd - rd) / 86400000;
-              return Number.isFinite(diffDays) && diffDays > 0 && diffDays <= 21;
+              return r.published<ev.sig && Number.isFinite(diffDays) && diffDays > 0 && diffDays <= 21;
             });
             if (!cands.length) return;
             const pick = cands[cands.length - 1];
             const uWow = num(pick.coke_util_wow);
             const invWow = num(pick.coke_total_inv_wow);
-            if (uWow === null && invWow === null) return;
+            if (uWow === null || invWow === null) return;
             const lowSide = ev.z < 0;
             const aligned = (lowSide && (uWow !== null ? uWow < 0 : true) && (invWow !== null ? invWow <= 0 : true))
               || (!lowSide && (uWow !== null ? uWow > 0 : true) && (invWow !== null ? invWow >= 0 : true));
@@ -1355,7 +1387,7 @@
   document.getElementById('btn-refresh').addEventListener('click', () => fetchData(true));
   document.getElementById('btn-theme').addEventListener('click', toggleTheme);
   document.getElementById('sheet-backdrop').addEventListener('click', (e) => { if (e.target.id === 'sheet-backdrop') closeSheet(); });
-  window.addEventListener('hashchange', () => go(location.hash.replace(/^#/, '') || 'overview'));
+  window.addEventListener('hashchange', () => go(readRoute(location.hash)));
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; render(); });
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
@@ -1363,6 +1395,6 @@
   }
 
   applyTheme();
-  route = TITLES[location.hash.replace(/^#/, '')] ? location.hash.replace(/^#/, '') : 'overview';
+  route = readRoute(location.hash);
   fetchData(false);
 })();
