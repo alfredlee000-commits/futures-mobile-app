@@ -82,23 +82,30 @@ def fetch_shfe(day):
 
 def backfill(rows,sources):
     import requests
-    for year in (2015,2016):
-        for code in ('J','JM','I'):
-            key=f'DCE{year}{code}'
-            url=DCE+('2016/06/2015' if year==2015 else '2017/04/')+code.lower()+'.zip'
+    def annual(job):
+        year,code=job
+        key=f'DCE{year}{code}'
+        path=('2016/06/2015' if year==2015 else '2017/04/')+code.lower()+'.zip'
+        for base in (DCE.replace('https:', 'http:'),DCE):
+            url=base+path
             try:
-                res=requests.get(url,timeout=22)
+                res=requests.get(url,timeout=8)
                 res.raise_for_status()
                 bars=list(dce_zip(res.content,code,year))
                 if not bars:
                     raise ValueError('no matching contracts')
+                return key,url,bars
+            except Exception as e:
+                print('missing',key,str(e)[-110:])
+        return key,None,[]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for key,url,bars in pool.map(annual,[(2015,'J'),(2015,'JM'),(2015,'I'),(2016,'I')]):
+            if bars:
                 sources[key]=url
+                print(key,len(bars))
                 for row in bars:
                     rows.setdefault((row['contract'],row['date']),row)
-                print(key,len(bars))
-            except Exception as e:
-                print('missing',key,str(e)[:130])
-    days=sorted({d for c,d in rows if d<'2016-09-01' and (c.endswith(('1601','1605','1609','1701','1705')))
+    days=sorted({d for c,d in rows if d<'2016-09-01' and d>='2015-09-01' and (c.endswith(('1601','1605','1609','1701','1705')))
                  and ('RB'+c[-4:],d) not in rows})
     if not days:
         return
@@ -136,6 +143,9 @@ def collect(ak, end, early=False):
                 continue
             jobs.append(ym)
     cross=Counter()
+    differences=[]
+    previous=BASE/'differences.csv'
+
     with ThreadPoolExecutor(max_workers=3) as pool:
         for ym,book in zip(jobs,pool.map(lambda ym:cc.fixed(ak,ym,end),jobs)):
             for k,series in book.items():
@@ -148,6 +158,7 @@ def collect(ak, end, early=False):
                         cross['overlap']+=1
                         if float(old['close'])!=bar['close']:
                             cross['different']+=1
+                            differences.append(dict(contract=c,date=d,exchange=old['close'],sina=bar['close'],source=old['source'].split('+')[0]))
                         if old['oi'] in ('',None) and bar['oi'] is not None:
                             old['oi']=bar['oi']
                             old['source']=old['source'].split('+')[0]+'+SINA_OI'
@@ -157,7 +168,12 @@ def collect(ak, end, early=False):
     print('2016',Counter(c for c,d in rows if c[-4:-2]=='16'))
     write_files(rows)
     (BASE/'sources.json').write_text(json.dumps(sources,indent=1,ensure_ascii=False)+'\n')
-    (BASE/'crosscheck.json').write_text(json.dumps({'through':end,**cross},indent=1)+'\n')
+    if early and cross['overlap']:
+        with previous.open('w',newline='') as f:
+            w=csv.DictWriter(f,fieldnames=['contract','date','exchange','sina','source'],lineterminator='\n')
+            w.writeheader()
+            w.writerows(differences)
+        (BASE/'crosscheck.json').write_text(json.dumps({'through':end,**cross},indent=1)+'\n')
 
 
 if __name__=='__main__':
