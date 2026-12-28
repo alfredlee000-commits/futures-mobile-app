@@ -1,6 +1,5 @@
-"""Retry missing SHFE daily records where the DCE legs traded in the study window."""
-from concurrent.futures import ThreadPoolExecutor
-import json
+"""Repair the newest missing SHFE dates first and respect source availability."""
+import time
 if __package__:
     from . import collect_closes as cc, research
 else:
@@ -18,20 +17,24 @@ def main():
         if 1<=t<=270 and ('RB'+ym,d) not in rows:
             missing.setdefault(d,set()).add('RB'+ym)
     print('SHFE retry',len(missing),'days')
-    def fetch(day):
+    added=errors=0
+    for day in sorted(missing,reverse=True):
         try:
-            return cc.fetch_shfe(day)
-        except Exception as e:
-            print(day,str(e)[:110])
-            return {}
-    added=0
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        days=sorted(missing)
-        for day,bars in zip(days,pool.map(fetch,days)):
-            for k in missing[day]:
-                if k in bars:
-                    rows[k,day]=bars[k]
-                    added+=1
+            bars=cc.fetch_shfe(day)
+        except Exception as exc:
+            print(day,str(exc)[:110])
+            errors+=1
+            if errors>=3 or getattr(getattr(exc,'response',None),'status_code',None) in (403,429):
+                print('::warning::Exchange unavailable. Retry remaining dates next week.')
+                break
+            time.sleep(3)
+            continue
+        errors=0
+        for k in missing[day]:
+            if k in bars:
+                rows[k,day]=bars[k]
+                added+=1
+        time.sleep(0.65)
     print('SHFE recovered',added)
     if added:
         cc.write_files(rows)
