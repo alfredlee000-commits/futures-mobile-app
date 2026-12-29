@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T18:08:14Z",
+  "generatedAt": "2026-12-29T16:25:05Z",
   "ratioBasis": "fixed-close-v1",
   "quantiles": {
     "m01": {
@@ -341,7 +341,7 @@
   },
   "missing": [],
   "honestNote": "本回测基于交易所归档及新浪固定合约公开数据（日线/持仓/盘面利润代理）；不含任何伪造的 Mysteel 付费周度开工率/总库存数据。",
-  "dailyCsvRows": 2607,
+  "dailyCsvRows": 2610,
   "basisCsvRows": 36,
   "basisSample": [
     {
@@ -1256,59 +1256,74 @@
   },
   "extendedProxy": {
     "window": "2015-09-01 至 2026-12-25",
-    "tradingDays": 2607,
+    "tradingDays": 2610,
     "signalRule": "固定同交割月 J/JM 收盘价，不跨合约，t0 前 60 日滚动 |Z|≥1.5，止盈回中枢/止损再扩 1σ/最长 20 交易日，扣 4bp 成本占位",
-    "eventCount": 66,
+    "eventCount": 67,
     "summaries": [
       {
         "name": "全部做回归（基线）",
-        "n": 66,
-        "r": 16,
+        "n": 67,
+        "r": 17,
         "a": 28,
         "t": 22,
-        "revertRate": 24.2,
-        "winRate": 50.0,
-        "avgBp": 54.8,
-        "totalBp": 3613.5
+        "revertRate": 25.4,
+        "winRate": 50.7,
+        "avgBp": 59.4,
+        "totalBp": 3982.7
       },
       {
         "name": "G3 公开代理 · S0 利润动量对齐",
-        "n": 12,
+        "n": 11,
         "r": 1,
-        "a": 7,
+        "a": 6,
         "t": 4,
-        "revertRate": 8.3,
-        "winRate": 41.7,
-        "avgBp": -64.6,
-        "totalBp": -774.6
+        "revertRate": 9.1,
+        "winRate": 45.5,
+        "avgBp": -47.4,
+        "totalBp": -521.8
       },
       {
         "name": "G3 公开代理 · S0＋S1 持仓行为对齐",
-        "n": 7,
+        "n": 6,
         "r": 1,
-        "a": 4,
+        "a": 3,
         "t": 2,
-        "revertRate": 14.3,
-        "winRate": 42.9,
-        "avgBp": 25.0,
-        "totalBp": 174.9
+        "revertRate": 16.7,
+        "winRate": 50.0,
+        "avgBp": 71.3,
+        "totalBp": 427.7
       }
     ],
     "events": [
       {
-        "date": "2015-10-19",
+        "date": "2015-09-01",
+        "contractYm": "1601",
+        "exitDate": "2015-09-18",
+        "days": 11,
+        "ratio": 1.3722755013077594,
+        "z": 2.16,
+        "side": "高位",
+        "outcome": "R",
+        "retBp": 339.5,
+        "s0Aligned": false,
+        "s1Aligned": true,
+        "jMarginProxy": 24.25,
+        "rbMarginProxy": -64.89
+      },
+      {
+        "date": "2015-10-20",
         "contractYm": "1601",
         "exitDate": "2015-11-04",
-        "days": 9,
-        "ratio": 1.29973474801061,
-        "z": -2.37,
+        "days": 11,
+        "ratio": 1.295873573309921,
+        "z": -1.55,
         "side": "低位",
         "outcome": "A",
-        "retBp": -252.8,
-        "s0Aligned": true,
+        "retBp": -223.1,
+        "s0Aligned": false,
         "s1Aligned": true,
-        "jMarginProxy": -17.12,
-        "rbMarginProxy": -160.0
+        "jMarginProxy": -19.44,
+        "rbMarginProxy": -169.44
       },
       {
         "date": "2015-11-18",
@@ -1316,7 +1331,7 @@
         "exitDate": "2015-11-24",
         "days": 4,
         "ratio": 1.25,
-        "z": -1.84,
+        "z": -1.83,
         "side": "低位",
         "outcome": "A",
         "retBp": -303.6,
@@ -1331,7 +1346,7 @@
         "exitDate": "2016-02-01",
         "days": 20,
         "ratio": 1.145945945945946,
-        "z": -1.5,
+        "z": -1.53,
         "side": "低位",
         "outcome": "T",
         "retBp": 51.6,
