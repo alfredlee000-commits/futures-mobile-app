@@ -148,12 +148,28 @@ def validate_schema(data):
                     raise ValueError("历史比值错误")
 
 
+def current(data, now):
+    expected = cc.completed_day(now)
+    meta = data["meta"]
+    if (meta.get("dataMode") != "live" or meta["cutoffs"].get("market") != expected
+            or data.get("lab", {}).get("date") != expected or data.get("desk", {}).get("date") != expected):
+        return False
+    validate_schema(data)
+    return (all(r["m"+m]["status"]=="live" for m in cc.MONTHS for r in data["ratios"])
+            and all(x["status"]=="live" and x["updatedAt"]==expected for x in data["contracts"]))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--validate-only", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--is-current", action="store_true")
     args = parser.parse_args()
     data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    if args.is_current:
+        ready = current(data, dt.datetime.now(cc.CST))
+        print("Last market date", data["meta"]["cutoffs"]["market"], "complete", ready)
+        raise SystemExit(0 if ready else 1)
     if not args.validate_only:
         import akshare as ak
         update_dataset(data, ak, dt.datetime.now(cc.CST), publish=not args.dry_run)

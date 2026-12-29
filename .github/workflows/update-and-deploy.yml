@@ -2,8 +2,11 @@ name: Daily Futures Update & Deploy Pages
 
 on:
   schedule:
-    # 周一至周五 北京时间 16:40（日盘收盘与结算价发布后）
+    # 北京时间 15:27、16:40、19:17、22:47。延迟触发时按实际北京时间检查。
+    - cron: '27 7 * * 1-5'
     - cron: '40 8 * * 1-5'
+    - cron: '17 11 * * 1-5'
+    - cron: '47 14 * * 1-5'
   workflow_dispatch:
   push:
     branches: [main]
@@ -29,6 +32,7 @@ concurrency:
 
 jobs:
   update-data:
+    timeout-minutes: 12
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -43,13 +47,23 @@ jobs:
           cache: pip
           cache-dependency-path: scripts/requirements.txt
 
+      - name: Check last complete trade date
+        id: check
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && python3 scripts/update_data.py --is-current; then
+            echo 'skip=true' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install dependencies
+        if: steps.check.outputs.skip != 'true'
         run: pip install -r scripts/requirements.txt
 
       - name: Test close-only pricing
+        if: steps.check.outputs.skip != 'true'
         run: python3 -m unittest discover -s tests
 
       - name: Run daily futures updater
+        if: steps.check.outputs.skip != 'true'
         run: |
           python3 scripts/update_data.py
           python3 tests/audit_publish.py
@@ -58,6 +72,7 @@ jobs:
           python3 tests/mobile.py
 
       - name: Commit updated JSON if changed
+        if: steps.check.outputs.skip != 'true'
         run: |
           git add public/data/latest.json public/data/paths.csv
           if git diff --cached --quiet; then
@@ -65,7 +80,8 @@ jobs:
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "data: daily post-close update $(date -u +'%Y-%m-%d')"
+            trade_day=$(python3 -c "import json; print(json.load(open('public/data/latest.json'))['meta']['cutoffs']['market'])")
+            git commit -m "data: market close $trade_day"
             git push
           fi
 
