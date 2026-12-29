@@ -1,15 +1,15 @@
 {
   "meta": {
     "appVersion": "1.0.0",
-    "generatedAt": "2026-12-28T19:25:51+00:00",
+    "generatedAt": "2026-12-29T01:15:52+00:00",
     "dataMode": "live",
     "dataModeLabel": "行情日 2026-12-28 · 主连 8/8 · 固定合约收盘比值 15/15",
     "cutoffs": {
       "market": "2026-12-28",
       "ratios": "2026-12-28",
       "weekly": "2026-11-08",
-      "estate": "2026-09-30",
-      "workflow": "2026-11-09",
+      "estate": "2026-11-30",
+      "workflow": "2026-12-28",
       "research": "2026-12-23"
     },
     "sources": {
@@ -25,8 +25,8 @@
       },
       "estate_nbs": {
         "status": "verified",
-        "updatedAt": "2026-09-30",
-        "note": "国家统计局 / 财政部 2026 年 1–9 月累计"
+        "updatedAt": "2026-11-30",
+        "note": "国家统计局 2026年1–11月累计，土地收入单列统计期"
       },
       "weekly": {
         "status": "verified",
@@ -42,6 +42,11 @@
         "status": "live",
         "updatedAt": "2026-12-28",
         "note": "AKShare 新浪固定合约收盘价 15/15"
+      },
+      "workflow": {
+        "status": "partial",
+        "updatedAt": "2026-12-28",
+        "note": "九步底稿按行情日重算，周度和月度各自标注观察期"
       }
     },
     "ratioBasis": "fixed-close-v1"
@@ -8409,43 +8414,43 @@
     ]
   },
   "estate": {
-    "period": "2026年1–9月累计",
-    "updatedAt": "2026-09-30",
+    "period": "2026年1–11月累计",
+    "updatedAt": "2026-11-30",
     "kpis": [
       {
         "name": "房屋新开工面积",
-        "value": "34,031",
+        "value": "40,125",
+        "yoy": -24.8,
         "unit": "万平方米",
-        "yoy": -24.9,
-        "source": "国家统计局"
+        "source": "国家统计局 2026年1–11月累计"
       },
       {
         "name": "房屋竣工面积",
-        "value": "23,271",
+        "value": "28,475",
+        "yoy": -27.7,
         "unit": "万平方米",
-        "yoy": -25.1,
-        "source": "国家统计局"
+        "source": "国家统计局 2026年1–11月累计"
       },
       {
-        "name": "商品房销售面积",
-        "value": "56,483",
+        "name": "新建商品房销售面积",
+        "value": "66,377",
+        "yoy": -14.6,
         "unit": "万平方米",
-        "yoy": -13.2,
-        "source": "国家统计局"
+        "source": "国家统计局 2026年1–11月累计"
       },
       {
         "name": "房地产开发投资",
-        "value": "53,364",
+        "value": "60,761",
+        "yoy": -22.1,
         "unit": "亿元",
-        "yoy": -20.6,
-        "source": "国家统计局"
+        "source": "国家统计局 2026年1–11月累计"
       },
       {
-        "name": "土地出让收入",
-        "value": "16,087",
+        "name": "国有土地使用权出让收入",
+        "value": "22,557",
+        "yoy": -22.5,
         "unit": "亿元",
-        "yoy": -27.9,
-        "source": "财政部"
+        "source": "财政部 2026年1–11月累计"
       }
     ]
   },
@@ -12943,6 +12948,28 @@
         "source": "https://list1.m.mysteel.com/zhishi/cmgjkmt.html",
         "age": 3
       },
+      "cokeOutput": {
+        "date": "2026-12-25",
+        "published": "2026-12-25",
+        "key": "cokeOutput",
+        "name": "230 家焦企焦炭日产",
+        "value": 47.66,
+        "unit": "万吨/日",
+        "change": "-0.46",
+        "source": "https://qhweb.eastmoney.com/news/202612253964069797.html",
+        "age": 3
+      },
+      "coalOutput": {
+        "date": "2026-12-25",
+        "published": "2026-12-27",
+        "key": "coalOutput",
+        "name": "523 家样本矿山精煤日产",
+        "value": 66.92,
+        "unit": "万吨/日",
+        "change": "-0.72",
+        "source": "https://stock.finance.sina.com.cn/stock/go.php/vReport_Show/kind/11/rptid/851719745986/index.phtml",
+        "age": 3
+      },
       "trucks": {
         "date": "2026-12-24",
         "published": "2026-12-28",
@@ -13069,5 +13096,263 @@
       "coalBuild": true,
       "demand": false
     }
+  },
+  "deskInputs": {
+    "steel": {
+      "day": "2026-12-24",
+      "published": "2026-12-24",
+      "values": {
+        "五大材": [
+          797.44,
+          1276.53,
+          -9.47
+        ],
+        "螺纹": [
+          170.26,
+          448.02,
+          1.54
+        ],
+        "热卷": [
+          312.96,
+          372.06,
+          -7.38
+        ]
+      },
+      "links": {
+        "钢联产量及库存": "https://kucun.mysteel.com/a/26122413/C90FBE3B3637C84B.html",
+        "螺纹厂库与社库": "https://www.cnfin.com/dz-lb/detail/20261224/4513321_1.html",
+        "热卷周度表需": "https://stock.finance.sina.com.cn/stock/go.php/vReport_Show/kind/11/rptid/851822927487/index.phtml"
+      }
+    },
+    "estate": {
+      "day": "2026-11-30",
+      "published": "2026-12-15",
+      "values": {
+        "房屋新开工面积": [
+          40125,
+          -24.8
+        ],
+        "房屋竣工面积": [
+          28475,
+          -27.7
+        ],
+        "新建商品房销售面积": [
+          66377,
+          -14.6
+        ],
+        "房地产开发投资": [
+          60761,
+          -22.1
+        ]
+      },
+      "links": {
+        "国家统计局": "https://www.stats.gov.cn/sj/zxfb/202612/t20261215_1966081.html"
+      }
+    },
+    "land": {
+      "day": "2026-11-30",
+      "published": "2026-12-18",
+      "values": {
+        "国有土地使用权出让收入": [
+          22557,
+          -22.5
+        ]
+      },
+      "links": {
+        "财政部": "https://gks.mof.gov.cn/tongjishuju/202612/t20261218_4006919.htm"
+      }
+    }
+  },
+  "desk": {
+    "date": "2026-12-28",
+    "steps": [
+      {
+        "id": "01",
+        "summary": "2026-12-28 · 15/15 组收盘比值可复核",
+        "lines": [
+          "2701 · J 2130　JM 1542　RB 3056　I 658.5",
+          "2705 · J 1988.5　JM 1376.5　RB 2969　I 622",
+          "2709 · J 1950　JM 1346.5　RB 2969　I 607.5",
+          "单位为元/吨。新浪固定合约日线经 AKShare 获取，历史优先用交易所归档。"
+        ],
+        "sources": {
+          "固定合约收盘及量仓": "https://github.com/alfredlee000-commits/futures-mobile-app/blob/main/public/data/latest.json",
+          "取数口径": "https://github.com/alfredlee000-commits/futures-mobile-app/blob/main/scripts/contract_closes.py"
+        },
+        "issues": [
+          "J2709 成交不足 100 手或持仓无效",
+          "RB2709 成交不足 100 手或持仓无效"
+        ]
+      },
+      {
+        "id": "02",
+        "summary": "钢材周度平衡 · 2026-12-24",
+        "lines": [
+          "五大材 · 产量 797.44，表需 806.91，库存 1276.53，周变 -9.47",
+          "螺纹 · 产量 170.26，表需 168.72，库存 448.02，周变 +1.54",
+          "热卷 · 产量 312.96，表需 320.34，库存 372.06，周变 -7.38",
+          "单位为万吨。周表需按产量减库存周变计算，五大材含螺纹与热卷。",
+          "2026-12-25 · 230 家焦企焦炭日产 47.66万吨/日，周变 -0.46万吨/日",
+          "2026-12-25 · 523 家样本矿山精煤日产 66.92万吨/日，周变 -0.72万吨/日"
+        ],
+        "sources": {
+          "钢联产量及库存": "https://kucun.mysteel.com/a/26122413/C90FBE3B3637C84B.html",
+          "螺纹厂库与社库": "https://www.cnfin.com/dz-lb/detail/20261224/4513321_1.html",
+          "热卷周度表需": "https://stock.finance.sina.com.cn/stock/go.php/vReport_Show/kind/11/rptid/851822927487/index.phtml",
+          "230 家焦企焦炭日产": "https://qhweb.eastmoney.com/news/202612253964069797.html",
+          "523 家样本矿山精煤日产": "https://stock.finance.sina.com.cn/stock/go.php/vReport_Show/kind/11/rptid/851719745986/index.phtml"
+        },
+        "issues": [
+          "双焦样本范围不同，缺统一口径的消费与净进口，暂不计算全国缺口"
+        ]
+      },
+      {
+        "id": "03",
+        "summary": "报价日现货减同日合约收盘",
+        "lines": [
+          "2026-12-25 · 230 家焦企焦炭库存 32.32万吨，周变 -3万吨",
+          "2026-12-25 · 230 家焦企炼焦煤库存 824.58万吨，周变 +12.31万吨",
+          "2026-12-25 · 247 家钢厂焦炭库存 559.24万吨，周变 +2.6万吨",
+          "2026-12-25 · 247 家钢厂炼焦煤库存 711.28万吨，周变 -0.05万吨",
+          "2026-12-25 · 港口准一湿熄焦出库 2010元/吨",
+          "参考基差 · J2701 -106.5　J2705 +10　J2709 +50",
+          "2026-12-25 · 甘其毛都蒙 5 精煤 1868元/吨",
+          "参考基差 · JM2701 +329.5　JM2705 +481　JM2709 +513",
+          "基差单位为元/吨，未调整质量、运费与交割地。"
+        ],
+        "sources": {
+          "固定合约收盘及量仓": "https://github.com/alfredlee000-commits/futures-mobile-app/blob/main/public/data/latest.json",
+          "取数口径": "https://github.com/alfredlee000-commits/futures-mobile-app/blob/main/scripts/contract_closes.py",
+          "230 家焦企焦炭库存": "https://m.mysteel.com/hot/1013731.html",
+          "230 家焦企炼焦煤库存": "https://m.mysteel.com/hot/1013731.html",
+          "247 家钢厂焦炭库存": "https://www.mysteel.com/hot/698373.html",
+          "247 家钢厂炼焦煤库存": "https://www.mysteel.com/hot/698373.html",
+          "港口准一湿熄焦出库": "https://www.mysteel.com/hot/705733.html",
+          "甘其毛都蒙 5 精煤": "https://list1.m.mysteel.com/zhishi/mgljmtg.html"
+        },
+        "issues": []
+      },
+      {
+        "id": "04",
+        "summary": "近月减远月，正值为近月升水",
+        "lines": [
+          "2701 − 2705 · J +141.5　JM +165.5　RB +87　I +36.5",
+          "2701 − 2709 · J +180　JM +195.5　RB +87　I +51",
+          "2705 − 2709 · J +38.5　JM +30　RB +0　I +14.5",
+          "2701 · J/JM 1.38132　RB/JM 1.98184　RB/J 1.43474　RB/I 4.64085　J/I 3.23462",
+          "2705 · J/JM 1.44461　RB/JM 2.15692　RB/J 1.49309　RB/I 4.77331　J/I 3.19695",
+          "2709 · J/JM 1.44820　RB/JM 2.20498　RB/J 1.52256　RB/I 4.88724　J/I 3.20988",
+          "月差为元/吨。比值按同日、同交割年月收盘相除。低成交合约仅供观察。"
+        ],
+        "sources": {
+          "固定合约收盘及量仓": "https://github.com/alfredlee000-commits/futures-mobile-app/blob/main/public/data/latest.json",
+          "取数口径": "https://github.com/alfredlee000-commits/futures-mobile-app/blob/main/scripts/contract_closes.py"
+        },
+        "issues": []
+      },
+      {
+        "id": "05",
+        "summary": "实地调查与盘面测算分列",
+        "lines": [
+          "2026-12-25 · 独立焦企吨焦利润 -4元/吨",
+          "2026-12-25 · 230 家焦企产能利用率 69.03%，周变 -0.66 个百分点",
+          "2701 · 焦炭减煤成本 +79.14，螺纹模拟利润 -198.00 元/吨",
+          "2705 · 焦炭减煤成本 +157.75，螺纹模拟利润 -141.50 元/吨",
+          "2709 · 焦炭减煤成本 +159.15，螺纹模拟利润 -94.33 元/吨",
+          "焦炭减煤成本 = J − 1.33 × JM，未计加工费、副产品。",
+          "螺纹模拟利润 = RB − (0.5 × J + 1.6 × I) ÷ 0.9 − 900。系数为研究假设。"
+        ],
+        "sources": {
+          "固定合约收盘及量仓": "https://github.com/alfredlee000-commits/futures-mobile-app/blob/main/public/data/latest.json",
+          "取数口径": "https://github.com/alfredlee000-commits/futures-mobile-app/blob/main/scripts/contract_closes.py",
+          "独立焦企吨焦利润": "https://m.mysteel.com/hot/1013731.html",
+          "230 家焦企产能利用率": "https://m.mysteel.com/hot/1013731.html"
+        },
+        "issues": []
+      },
+      {
+        "id": "06",
+        "summary": "铁水、钢厂盈利与终端用钢",
+        "lines": [
+          "2026-12-25 · 247 家钢厂铁水日产 223.14万吨/日，周变 -1.35万吨/日",
+          "2026-12-25 · 247 家钢厂盈利率 7.36%，周变 -2.16 个百分点",
+          "2026-12-24 · 甘其毛都通关七日均值 1036车/日，周变 -41车/日",
+          "2026-12-25 · 查干哈达至甘其毛都短盘运费 82元/吨",
+          "2026年1–11月累计 · 2026-12-15 发布",
+          "房屋新开工面积 40,125万平方米，同比 -24.8%",
+          "房屋竣工面积 28,475万平方米，同比 -27.7%",
+          "新建商品房销售面积 66,377万平方米，同比 -14.6%",
+          "房地产开发投资 60,761亿元，同比 -22.1%",
+          "2026年1–11月累计 · 2026-12-18 发布",
+          "国有土地使用权出让收入 22,557亿元，同比 -22.5%",
+          "土地出让收入与拿地面积口径不同。新开工与螺纹表需交叉验证，竣工作为后端需求参考。"
+        ],
+        "sources": {
+          "247 家钢厂铁水日产": "https://news.mysteel.com/a/26122517/6EF9B3660732A4B0.html",
+          "247 家钢厂盈利率": "https://news.mysteel.com/a/26122517/6EF9B3660732A4B0.html",
+          "甘其毛都通关七日均值": "https://stock.finance.sina.com.cn/stock/go.php/vReport_Show/kind/lastest/rptid/851719864732/index.phtml",
+          "查干哈达至甘其毛都短盘运费": "https://list1.m.mysteel.com/zhishi/cmgjkmt.html",
+          "国家统计局": "https://www.stats.gov.cn/sj/zxfb/202612/t20261215_1966081.html",
+          "财政部": "https://gks.mof.gov.cn/tongjishuju/202612/t20261218_4006919.htm"
+        },
+        "issues": []
+      },
+      {
+        "id": "07",
+        "summary": "10/15 组可作同期限比较",
+        "lines": [
+          "2701 J/JM · 1.38132，分位 23.6% · 前20条收盘区间 1.37194–1.47053，区间内",
+          "2701 RB/JM · 1.98184，分位 16.5% · 前20条收盘区间 1.97338–2.06525，区间内",
+          "2701 RB/J · 1.43474，分位 17.0% · 前20条收盘区间 1.37997–1.47351，区间内",
+          "2701 RB/I · 4.64085，分位 43.4% · 前20条收盘区间 4.54882–4.69876，区间内",
+          "2701 J/I · 3.23462，分位 54.2% · 前20条收盘区间 3.13373–3.35703，区间内",
+          "2705 J/JM · 1.44461，分位 30.8% · 前20条收盘区间 1.41262–1.46148，区间内",
+          "2705 RB/JM · 2.15692，分位 22.4% · 前20条收盘区间 2.10500–2.28679，区间内",
+          "2705 RB/J · 1.49309，分位 13.4% · 前20条收盘区间 1.45584–1.58729，区间内",
+          "2705 RB/I · 4.77331，分位 37.9% · 前20条收盘区间 4.64823–4.78438，区间内",
+          "2705 J/I · 3.19695，分位 56.2% · 前20条收盘区间 2.94761–3.25040，区间内"
+        ],
+        "sources": {
+          "历史收盘归档": "https://github.com/alfredlee000-commits/futures-mobile-app/tree/main/data/closes",
+          "固定合约收盘及量仓": "https://github.com/alfredlee000-commits/futures-mobile-app/blob/main/public/data/latest.json",
+          "取数口径": "https://github.com/alfredlee000-commits/futures-mobile-app/blob/main/scripts/contract_closes.py"
+        },
+        "issues": [
+          "2709 部分品种量仓、期限或样本不足，不判定形态"
+        ]
+      },
+      {
+        "id": "08",
+        "summary": "可比较组未触及 P10 或 P90",
+        "lines": [
+          "低侧看 P10，高侧看 P90。分位按同月同剩余期限统计。",
+          "煤焦比走强条件 · 焦企收缩、焦炭去库，同时铁水企稳。若焦炭累库或铁水继续走弱，削弱该判断。",
+          "煤焦比走弱条件 · 焦煤供应收紧，焦炭累库且钢厂压价。若口岸恢复、焦炭持续去库，需重新评估。",
+          "当期验证 · 焦企开工下降、焦炭去库、焦煤累库、铁水与盈利率未同升"
+        ],
+        "sources": {
+          "历史收盘归档": "https://github.com/alfredlee000-commits/futures-mobile-app/tree/main/data/closes"
+        },
+        "issues": [
+          "缺少足够的独立产业样本，情景不分配主观概率"
+        ]
+      },
+      {
+        "id": "09",
+        "summary": "盘后摘要 · 2026-12-28",
+        "lines": [
+          "2026-12-28 · 15/15 组收盘比值可复核",
+          "钢材周度平衡 · 2026-12-24",
+          "10/15 组可作同期限比较",
+          "可比较组未触及 P10 或 P90",
+          "截至 2026-12-24，五大材库存周变 -9.47 万吨，螺纹库存周变 +1.54 万吨。两者方向不同，应分别跟踪建材与板材。",
+          "下次核验 · 跟踪螺纹表需、焦炭库存、铁水与同月比值是否相互印证。"
+        ],
+        "sources": {},
+        "issues": [
+          "需留意步骤 01、02、07、08"
+        ]
+      }
+    ]
   }
 }
