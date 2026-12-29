@@ -1,7 +1,7 @@
 {
   "meta": {
     "appVersion": "1.0.0",
-    "generatedAt": "2026-12-29T16:48:56+00:00",
+    "generatedAt": "2026-12-29T16:50:39+00:00",
     "dataMode": "live",
     "dataModeLabel": "行情日 2026-12-29 · 主连 8/8 · 固定合约收盘比值 15/15",
     "cutoffs": {
@@ -9532,7 +9532,7 @@
       "summary": "当前吨焦亏损 -38 元提供一定成本支撑激励，但 247 家日均铁水降至 224.49 万吨（-2.31）仍构成需求端反向约束，且蒙古降雪属短期扰动。等待 2027-01 开窗重估中枢与连续周度开工/库存确认。"
     },
     "liveBacktest": {
-      "generatedAt": "2026-12-29T16:25:05Z",
+      "generatedAt": "2026-12-29T16:50:39Z",
       "ratioBasis": "fixed-close-v1",
       "quantiles": {
         "m01": {
