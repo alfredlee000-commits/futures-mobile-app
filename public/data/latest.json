@@ -1,7 +1,7 @@
 {
   "meta": {
     "appVersion": "1.0.0",
-    "generatedAt": "2026-12-29T16:26:44+00:00",
+    "generatedAt": "2026-12-29T16:48:56+00:00",
     "dataMode": "live",
     "dataModeLabel": "行情日 2026-12-29 · 主连 8/8 · 固定合约收盘比值 15/15",
     "cutoffs": {
@@ -52,6 +52,11 @@
         "status": "off",
         "updatedAt": null,
         "note": "同花顺 iFinD 未启用"
+      },
+      "hithink": {
+        "status": "off",
+        "updatedAt": null,
+        "note": "同花顺金融数据 API 未启用"
       }
     },
     "ratioBasis": "fixed-close-v1"
