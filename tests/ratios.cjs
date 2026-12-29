@@ -2,9 +2,11 @@
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const data = JSON.parse(fs.readFileSync(0, 'utf8'));
 const el={},noop=()=>{};
-const doc={documentElement:{removeAttribute:noop},getElementById:k=>el[k]??={classList:{remove:noop,add:noop,toggle:noop},addEventListener:noop},querySelectorAll:()=>[]};
+let memory=JSON.stringify({reviews:{'01':true},notes:[{title:'old'}]}),report='';
+const storage={getItem:()=>memory,setItem:(k,v)=>memory=v};
+const doc={body:{appendChild:noop},createElement:()=>({click:noop,remove:noop}),documentElement:{removeAttribute:noop},getElementById:k=>el[k]??={classList:{remove:noop,add:noop,toggle:noop},addEventListener:noop},querySelectorAll:()=>[]};
 const win={matchMedia:()=>({matches:false}),addEventListener:noop,navigator:{},scrollTo:noop};
-const ctx={document:doc,window:win,navigator:win.navigator,localStorage:{getItem:noop},getComputedStyle:()=>({getPropertyValue:()=>''}),location:{hash:'',protocol:'file:'},history:{replaceState:noop},setTimeout:noop,clearTimeout:noop,structuredClone,console,fetch:async()=>({ok:true,json:async()=>data})};
+const ctx={document:doc,window:win,navigator:win.navigator,localStorage:storage, Blob:class { constructor(parts) {report=parts.join('');} }, URL:{createObjectURL:()=>'',revokeObjectURL:noop},getComputedStyle:()=>({getPropertyValue:()=>''}),location:{hash:'',protocol:'file:'},history:{replaceState:noop},setTimeout:noop,clearTimeout:noop,structuredClone,console,fetch:async()=>({ok:true,json:async()=>data})};
 vm.runInNewContext(fs.readFileSync('public/lab.js','utf8'),ctx);
 vm.runInNewContext(fs.readFileSync('public/app.js','utf8'),ctx);
 setImmediate(()=>{
@@ -31,6 +33,27 @@ setImmediate(()=>{
       assert(display.includes(expected),row.key+mm);
       assert(el.main.innerHTML.includes(expected),row.key+mm);
     }
+  }
+  if (data.desk) {
+    app.go('workflow');
+    assert(el.main.innerHTML.includes('复核 0/9'));
+    app.deskNote('01','<b>my note</b>');
+    app.toggleStep('01');
+    assert(el.main.innerHTML.includes('复核 1/9'));
+    assert(el.main.innerHTML.includes('&lt;b&gt;my note'));
+    assert.equal(JSON.parse(memory).notes[0].title,'old');
+    assert.equal(JSON.parse(memory).reviews['01'],true);
+    app.exportDesk();
+    assert.equal(report.match(/^## /gm).length,9);
+    assert(report.includes('my note')&&report.includes(data.desk.date));
+    data.desk.steps[0].lines.push('revision');
+    app.go('workflow');
+    assert(el.main.innerHTML.includes('复核 0/9'));
+    app.toggleStep('02');
+    data.desk.date=data.meta.cutoffs.market='2099-01-01';
+    app.go('workflow');
+    assert(el.main.innerHTML.includes('复核 0/9')&&!el.main.innerHTML.includes('my note'));
+    console.log('Desk revision, date, notes and export OK');
   }
   console.log('OK 15 combinations');
 });

@@ -11,6 +11,7 @@ on:
       - 'public/**'
       - 'scripts/update_data.py'
       - 'scripts/research.py'
+      - 'scripts/desk*.py'
       - 'data/industry.csv'
       - 'tests/**'
       - 'scripts/contract_closes.py'

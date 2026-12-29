@@ -1,4 +1,4 @@
-const CACHE_NAME = 'futures-kb-pwa-close-v7';
+const CACHE_NAME = 'futures-kb-pwa-close-v8';
 const SHELL_ASSETS = [
   './',
   './index.html',

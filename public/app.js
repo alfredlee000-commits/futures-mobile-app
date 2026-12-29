@@ -68,7 +68,7 @@
     }
   }
   function saveLocal() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(local)); } catch {}
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(local)); return true; } catch { toast('本机保存失败，请先导出备份'); return false; }
   }
 
   function esc(s) {
@@ -106,7 +106,7 @@
   }
 
   function reviewedCount() {
-    return WORKFLOW_STEPS.filter(s => !!local.reviews[s.id]).length;
+    return currentDesk()?.steps.filter(isReviewed).length || 0;
   }
 
   async function fetchData(forceToast = false) {
@@ -251,6 +251,7 @@
 
     return `
       <div class="seg">${Object.entries(window.research.tabs).map(([k,t])=>`<button onclick="window.__app.openLab('${k}')">${t}</button>`).join('')}</div>
+      <button class="card card-tight paper-link" onclick="window.__app.go('workflow')"><b>九步投研底稿</b><span class="xs muted">${esc(currentDesk()?.date||'等待更新')} · 复核 ${reviewedCount()}/9 →</span></button>
       ${showInstall ? `
         <div class="install-banner">
           <div class="list-main">
@@ -266,7 +267,7 @@
 
       <div class="card card-tight" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <span class="chip ${isLive ? 'chip-ok' : 'chip-warn'}">${data.meta.ratioBasis===BASIS ? esc(data.meta.dataModeLabel) : '收盘价更新中，旧比值已停用'}</span>
-        <span class="xxs muted tabular">行情 ${esc(data.meta.cutoffs.market)} · 研究 2026-12-23</span>
+        <span class="xxs muted tabular">行情 ${esc(data.meta.cutoffs.market)} · 底稿 ${esc(currentDesk()?.date||"待更新")}</span>
       </div>
 
       <!-- NEW: Gen-3 Research Highlight -->
@@ -1139,7 +1140,7 @@
       ['weekly', '产业周报', `盛达煤焦钢周报 · ${data.weekly.reportDate}`],
       ['rebar', '螺纹盘面利润与异常', '3 组复盘差额 + 2015 年均值差异核验'],
       ['estate', '地产与土地', `${data.estate.period} · 含本地最新月份补录`],
-      ['workflow', '九步投研底稿', `已备 9/9 · 个人复核 ${reviewedCount()}/9`],
+      ['workflow', '九步投研底稿', `${currentDesk()?.date||"等待更新"} · 个人复核 ${reviewedCount()}/9`],
       ['notes', '研究笔记与证据', `本地保存 ${local.notes.length} 条记录`],
       ['glossary', '合约规格与词典', '8 品种规格与 9 条核心术语'],
       ['sources', '数据自动更新状态', 'GitHub Actions / AKShare 源健康与备份']
@@ -1204,11 +1205,65 @@
     `;
   }
 
+  function currentDesk() {
+    const d=data?.desk;
+    return d && d.date===data.meta.cutoffs.market && d.steps?.length===9 &&
+      d.steps.every((s,i)=>s.id===WORKFLOW_STEPS[i].id) ? d : null;
+  }
+
+  function isReviewed(step) {
+    const stamp=local.deskReviews?.[step.id];
+    return !!stamp && stamp.date===currentDesk()?.date && stamp.content===JSON.stringify(step);
+  }
+
+  function deskMarkdown() {
+    const d=currentDesk();
+    if (!d) return '';
+    const out=['# 黑色产业链九步投研底稿','', '行情日 '+d.date+' · 已复核 '+reviewedCount()+'/9',
+      '','仅使用同一交易日、同交割年月的固定合约收盘价。产业和月度数据按各自观察日列示。'];
+    if(window.research.expired(data)) out.push('','当前为历史快照，请核对最新行情。');
+    d.steps.forEach((s,i)=>{
+      out.push('', '## '+s.id+'　'+WORKFLOW_STEPS[i].title, '',s.summary+' · '+(isReviewed(s)?'已复核':'待复核'),'');
+      s.lines.forEach(x=>out.push('- '+x));
+      if(s.issues.length) out.push('','待核验或使用限制','',...s.issues.map(x=>'- '+x));
+      const refs=Object.entries(s.sources);
+      if(refs.length) out.push('',refs.map(([label,url])=>'['+label+']('+url+')').join(' · '));
+      const note=local.deskNotes?.[d.date]?.[s.id];
+      if(note?.trim()) out.push('','个人批注','','    '+note.replace(/\r?\n/g,'\n    '));
+    });
+    return out.join('\n')+'\n';
+  }
+
   function viewWorkflow() {
-    return `
-      <div class="card card-tight" style="display:flex;justify-content:space-between;align-items:center"><span class="xs muted">底稿已备 9/9 · 基准日 ${esc(data.meta.cutoffs.workflow)}</span><span class="chip chip-ok tabular">已复核 ${reviewedCount()}/9</span></div>
-      <div class="list-group">${WORKFLOW_STEPS.map(s => { const ok = !!local.reviews[s.id]; return `<button class="list-row" onclick="window.__app.toggleStep('${s.id}')"><div class="list-main"><div class="list-title">${s.id} · ${esc(s.title)}</div><div class="list-sub">${esc(s.desc)}</div></div><span class="chip ${ok?'chip-ok':''}">${ok?'✓ 已核':'待核'}</span></button>`; }).join('')}</div>
-    `;
+    const d=currentDesk();
+    if(!d) return '<div class="card">暂无与当前行情日一致的九步底稿，请联网刷新。此前的复核记录保留在本机。</div>';
+    const n=d.steps.filter(s=>s.issues.length).length;
+    const old=WORKFLOW_STEPS.filter(s=>local.reviews?.[s.id]).map(s=>s.id);
+    const shortcuts=['audit',null,'industry','live','industry','estate','q10y','paths',null];
+    return `<div class="card lab"><div class="card-head"><b>盘后底稿 · ${esc(d.date)}</b>
+        <span class="chip chip-primary">复核 ${reviewedCount()}/9</span></div>
+        <div class="xs muted">${n} 步有缺口或使用限制。复核只表示已阅读，数据有修订或换日需重核。批注只存本机，导出时包含当日批注。</div>
+        ${old.length?`<p class="xs muted">旧版已核步骤 ${old.join('、')}，未计入本期。</p>`:''}
+        <button class="btn btn-primary btn-sm" onclick="window.__app.exportDesk()">导出 Markdown 底稿</button>
+      </div>`+d.steps.map((s,i)=>{
+        const ok=isReviewed(s),dest=shortcuts[i],issues=s.issues,refs=Object.entries(s.sources);
+        const note=local.deskNotes?.[d.date]?.[s.id]||'';
+        const jump=dest==='estate'?"window.__app.go('estate')":`window.__app.openLab('${dest}')`;
+        return `<details class="card lab paper" id="paper-${s.id}" ${i===8?'open':''}>
+          <summary><span class="paper-state chip ${ok?'chip-ok':''}">${ok?'已复核':'待复核'}</span>
+          <b>${s.id}　${esc(WORKFLOW_STEPS[i].title)}</b>
+          <div class="xs muted">${esc(s.summary)}</div>
+          ${issues.length?'<small>有待核验项或使用限制</small>':''}</summary>
+          ${s.lines.map(x=>`<p class="tabular">${esc(x)}</p>`).join('')}
+          ${issues.length?`<div class="kpi-box xs">${issues.map(x=>esc(x)).join('<br>')}</div>`:''}
+          ${refs.length?`<p class="xs">${refs.map(([label,url])=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`).join(' · ')}</p>`:''}
+          <textarea rows="2" class="field" aria-label="${s.id} 本机批注" placeholder="本机批注 · 输入后自动保存" oninput="window.__app.deskNote('${s.id}',this.value)">${esc(note)}</textarea>
+          <div class="paper-actions">
+          <button class="btn btn-primary btn-sm" onclick="window.__app.toggleStep('${s.id}')">${ok?'撤销复核':'标记已复核'}</button>
+          ${dest?`<button class="btn btn-sm" onclick="${jump}">查看明细</button>`:''}
+          ${i===8?'<button class="btn btn-sm" onclick="window.__app.exportDesk()">导出全部九步</button>':''}
+          </div></details>`;
+      }).join('');
   }
 
   function viewNotes() {
@@ -1366,7 +1421,34 @@
     setSpreadKey(k) { calcSpread.key = k; render(); },
     setSpread(k, v) { calcSpread[k] = Number(v) || 0; const out = document.getElementById('calc-out'); if (out) out.innerHTML = calcSpreadHtml(); },
     setBasis(k, v) { calcBasis[k] = Number(v) || 0; const out = document.getElementById('calc-out'); if (out) out.innerHTML = calcBasisHtml(); },
-    toggleStep(id) { local.reviews[id] = !local.reviews[id]; saveLocal(); render(); toast(`步骤 ${id} 已${local.reviews[id]?'复核':'取消'}`); },
+    toggleStep(id) {
+      const step=currentDesk()?.steps.find(s=>s.id===id);
+      if (!step) return;
+      const open=Array.from(document.querySelectorAll('details.paper[open]'),e=>e.id);
+      const state=local.deskReviews??={};
+      if (isReviewed(step)) delete state[id];
+      else state[id]={date:data.desk.date,content:JSON.stringify(step)};
+      const saved=saveLocal();
+      render();
+      for(const key of open) document.getElementById(key).open=true;
+      if (saved) toast(isReviewed(step)?'已复核 '+id:'已撤销 '+id);
+    },
+    deskNote(id,text) {
+      const d=currentDesk();
+      if(!d || !d.steps.some(s=>s.id===id)) return;
+      const notes=local.deskNotes??={};
+      (notes[d.date]??={})[id]=text;
+      saveLocal();
+    },
+    exportDesk() {
+      const md=deskMarkdown();
+      if(!md) return;
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown;charset=utf-8'}));
+      a.download='九步投研底稿_'+data.desk.date+'.md';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    },
     addNote(e) {
       e.preventDefault();
       local.notes.unshift({ id: 'n-' + Date.now(), date: new Date().toISOString().slice(0, 10), title: document.getElementById('nt-title').value.trim(), stance: document.getElementById('nt-stance').value, body: document.getElementById('nt-body').value.trim() });

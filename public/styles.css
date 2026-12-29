@@ -402,3 +402,12 @@ thead .sticky-col { background: var(--surface-2); z-index: 3; }
 .lab-grid { display: grid; gap: 8px; grid-template-columns: repeat(3,1fr); text-align: center; font-variant-numeric: tabular-nums; }
 .lab-grid div { background: var(--surface-2); padding: 5px 0; border-radius: 8px; }
 .lab-grid small { color: var(--muted); }
+.paper-link { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; cursor:pointer; color:var(--text); }
+.paper { overflow-wrap:anywhere; }
+.paper summary { cursor:pointer; font-size:15px; }
+.paper summary .muted { padding-top:5px; }
+.paper summary small { font-size:11px; color:var(--warn); }
+.paper-state { float:right; }
+.paper a { color:var(--primary); line-height:2; }
+.paper textarea { margin:10px 0; width:100%; font-size:16px; }
+.paper-actions { display:flex; flex-wrap:wrap; gap:8px; }

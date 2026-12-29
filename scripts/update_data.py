@@ -7,9 +7,9 @@ import statistics
 from pathlib import Path
 
 if __package__:
-    from . import contract_closes as cc, research
+    from . import contract_closes as cc, research, desk
 else:
-    import contract_closes as cc, research
+    import contract_closes as cc, research, desk
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "public/data/latest.json"
 
@@ -107,10 +107,12 @@ def update_dataset(data, ak, now, *, publish=False):
         cycle159=dict(status=n["status"], updatedAt=n["updatedAt"], note=f"{nxt} 固定合约收盘比"))
     print(label, mapping)
     data.pop("lab",None)
+    data.pop("desk",None)
     if publish:
         validate_schema(data)
         lab,events = research.build(data,books,end)
         data["lab"]=research.add_summaries(lab,events)
+        desk.build(data,online=True)
         research.save_events(events)
         print("Research",lab["signals"],"first extremes",lab["events"],"entries",lab["gaps"],"censored")
     return data

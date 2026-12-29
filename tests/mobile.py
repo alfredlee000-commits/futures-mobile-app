@@ -27,6 +27,19 @@ def test():
               return;
             }
           }
+          window.__app.go('workflow');
+          const papers=document.querySelectorAll('details.paper');
+          if(papers.length!==9) { document.body.textContent='step count failed'; return; }
+          for(const el of papers) el.open=true;
+          if(document.documentElement.scrollWidth>innerWidth+1) { document.body.textContent='overflow'; return; }
+          const note=papers[0].querySelector('textarea');
+          note.value='private <code>';
+          note.dispatchEvent(new Event('input'));
+          papers[0].querySelector('button').click();
+          if(document.querySelector('#paper-01 textarea').value!==note.value ||
+             !document.querySelector('#paper-01 .paper-state').textContent.includes('已复核')){
+            document.body.textContent='review state failed';return;
+          }
           document.body.textContent='mobile-views-ok';
         },100);
         </script>"""
