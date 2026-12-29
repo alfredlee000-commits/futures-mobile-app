@@ -10,6 +10,15 @@ scripts/desk_inputs.py 保留核验过的钢材与地产首批数据。钢材满
 
 每步可展开查看来源与限制。个人复核按行情日和该步内容识别，旧清单勾选不算本期复核。批注按日期保存在本机。第九步支持导出包含当期批注的 Markdown。导出不上传到服务器，分享前请检查私人内容。
 
+## 同花顺金融数据 API 可选接入
+
+期货通手机版用于看盘。仓库从[同花顺金融数据 API](https://fuyao.aicubes.cn/docs/api-reference/futures-prices/)取日 K，独立于期货通登录和下方的 iFinD 方案。默认关闭。无需提交手机账号、密码、交易凭据或 Cookie。
+
+1. 先在[同花顺管理页](https://fuyao.aicubes.cn/admin/)确认期货日 K 权限、额度、计费、云端自动调用和结果展示范围。每次实际刷新最多请求 12 个固定合约，含定时、手动、推送和周度更新。该接口无法解决 GitHub 调度延迟。
+2. 在 [GitHub Actions Secrets](https://github.com/alfredlee000-commits/futures-mobile-app/settings/secrets/actions) 新建仓库密钥 `HITHINK_FINANCE_API_KEY`。密钥只填在 Secret 中，禁止写入代码、普通变量、日志或聊天。
+3. 在 [Actions Variables](https://github.com/alfredlee000-commits/futures-mobile-app/settings/variables/actions) 新增 `HITHINK_MODE` 并设为 `verify`。手动运行 [Daily Futures Update](https://github.com/alfredlee000-commits/futures-mobile-app/actions/workflows/update-and-deploy.yml)，在[数据来源](https://alfredlee000-commits.github.io/futures-mobile-app/#sources)查看 hithink 核验结果。核验模式只公布核验状态、统计及冲突合约，不写入该接口的价格。删除模式变量即可停用。
+4. 只有获得公开展示和再分发许可后，才可将模式改成 `fallback` 补缺，价格和衍生结果将写入公开仓库。补缺只取北京时间目标交易日指定合约的日 K 收盘字段 `close_price`，不补量仓或估算相关手数。优先保留新浪，其次为已单独启用补缺的 iFinD。跨源冲突暂停相关信号。接口报错或响应合约、周期不符时放弃该批数据，保留其他来源。
+
 ## 同花顺 iFinD 可选接入
 
 默认用 AKShare 新浪固定合约日线。定时任务能否启动与数据商能否提供行情是两项独立检查。首页显示行情日与快照生成时间，返回前台时只在非编辑页面自动检查，缓存回退明确标记。固定日期的历史报告与盘后底稿分开展示。

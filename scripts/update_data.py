@@ -7,9 +7,9 @@ import statistics
 from pathlib import Path
 
 if __package__:
-    from . import contract_closes as cc, research, desk, ifind
+    from . import contract_closes as cc, research, desk, ifind, hithink
 else:
-    import contract_closes as cc, research, desk, ifind
+    import contract_closes as cc, research, desk, ifind, hithink
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "public/data/latest.json"
 
@@ -49,11 +49,15 @@ def update_dataset(data, ak, now, *, publish=False):
 
     front, nxt, mapping = upcoming_159_months(dt.date.fromisoformat(end))
     books = {ym: cc.fixed(ak, ym, end) for ym in mapping.values()}
-    provider = ifind.apply(books,end)
-    added = set(provider.get("added",[]))
-    conflicts = set(provider.get("conflicts",[]))
-    meta["sources"]["ifind"] = provider
-    print(provider["note"])
+    added = {}
+    conflicts = set()
+    for key, source, adapter in (("ifind", "iFinD", ifind), ("hithink", "同花顺金融数据 API", hithink)):
+        provider = adapter.apply(books, end)
+        added.update({name: source for name in provider.get("added", [])})
+        conflicts.update(provider.get("conflicts", []))
+        meta["sources"][key] = provider
+        print(provider["note"])
+    extras = "、".join(sorted(set(added.values())))
     observed = [max(v) for b in [main, *books.values()] for v in b.values() if v]
     if not observed:
         raise RuntimeError("所有行情源均不可用，保留上一版")
@@ -81,7 +85,7 @@ def update_dataset(data, ak, now, *, publish=False):
                     "updatedAt": market if last else None, "latest": last["v"] if last else None,
                     "closes": {k: last[n] for k, n in zip(key.split("/"), ("a","b"))} if last else {},
                     "history": hist}
-            cell["sources"] = {k: "iFinD" if k+ym in added else "新浪" for k in cell["closes"]}
+            cell["sources"] = {k: added.get(k+ym, "新浪") for k in cell["closes"]}
             cell["conflict"] = any(k+ym in conflicts for k in cell["closes"])
             pair["m"+mm] = cell
             count += int(bool(last))
@@ -104,12 +108,12 @@ def update_dataset(data, ak, now, *, publish=False):
     mode = "live" if ok == 8 and count == 15 and market == end and not (added or conflicts) else "partial"
     label = f"行情日 {market} · 主连 {ok}/8 · 固定合约收盘比值 {count}/15"
     if added:
-        label += f" · iFinD 补 {len(added)} 个收盘，缺量仓，不估算相关手数"
+        label += f" · {extras} 补 {len(added)} 个收盘，缺量仓，不估算相关手数"
     if conflicts:
-        label += f" · {len(conflicts)} 个收盘不一致，保留新浪并暂停相关信号"
+        label += f" · {len(conflicts)} 个收盘不一致，保留原来源并暂停相关信号"
     if market != end:
         label += " · 未取得更新交易日，请核实休市或延迟"
-    source_label = "新浪与 iFinD" if added else "AKShare 新浪"
+    source_label = f"新浪与{extras} " if added else "AKShare 新浪"
     meta.update(ratioBasis=cc.BASIS, dataMode=mode, dataModeLabel=label,
                 generatedAt=now.astimezone(dt.timezone.utc).isoformat(timespec="seconds"))
     meta["cutoffs"].update(market=market, ratios=market)

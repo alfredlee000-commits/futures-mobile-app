@@ -53,6 +53,8 @@ jobs:
           python3 scripts/fetch_and_backtest_gen3.py
       - name: Update daily snapshot
         env:
+          HITHINK_MODE: ${{ vars.HITHINK_MODE }}
+          HITHINK_FINANCE_API_KEY: ${{ secrets.HITHINK_FINANCE_API_KEY }}
           IFIND_MODE: ${{ vars.IFIND_MODE }}
           IFIND_REFRESH_TOKEN: ${{ secrets.IFIND_REFRESH_TOKEN }}
         run: python3 scripts/update_data.py

@@ -79,6 +79,10 @@ def apply(books,day):
     except Exception:
         # Avoid logging headers, raw response text or exceptions from the HTTP client.
         return dict(report,status='error',note='同花顺 iFinD 请求失败，请核对授权、额度和网络')
+    return reconcile(books,day,expected,prices,mode,'同花顺 iFinD')
+
+
+def reconcile(books,day,expected,prices,mode,source):
     matched=0
     conflicts=[]
     added=[]
@@ -95,8 +99,8 @@ def apply(books,day):
             series[day]=dict(close=value,volume=None,oi=None)
             added.append(code+ym)
     label='核验' if mode=='verify' else '核验与补缺'
-    note=f'同花顺 iFinD {label} · 有效 {len(prices)}/{len(expected)} · 相同 {matched} · 补缺 {len(added)}'
+    note=f'{source} {label} · 有效 {len(prices)}/{len(expected)} · 相同 {matched} · 补缺 {len(added)}'
     if conflicts:
-        note+=' · 冲突保留新浪 '+','.join(conflicts)
-    return dict(status='verified' if not conflicts and len(prices)==len(expected) else 'partial',
+        note+=' · 冲突保留原来源 '+','.join(conflicts)
+    return dict(status='verified' if matched==len(expected) else 'partial',
                 updatedAt=day if prices else None,note=note,added=added,conflicts=conflicts)

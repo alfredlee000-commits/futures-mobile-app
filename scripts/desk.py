@@ -82,11 +82,12 @@ def build(data,online=False):
                 issues.append(k+m['ym']+' 成交不足 100 手或持仓无效')
         lines.append(m['ym']+' · '+'　'.join(available))
         pairs+=sum(r[mm]['status']=='live' for r in data['ratios'])
-    provider=data['meta']['sources'].get('ifind',{})
-    if provider.get('added'):
-        issues.append('同花顺 iFinD 补收盘，量仓未补 · '+', '.join(provider['added']))
-    if provider.get('conflicts'):
-        issues.append('收盘价冲突保留新浪，暂不判定 · '+', '.join(provider['conflicts']))
+    for key,name in [('ifind','同花顺 iFinD'),('hithink','同花顺金融数据 API')]:
+        provider=data['meta']['sources'].get(key,{})
+        if provider.get('added'):
+            issues.append(name+' 补收盘，量仓未补 · '+', '.join(provider['added']))
+        if provider.get('conflicts'):
+            issues.append(name+' 收盘价冲突，保留原来源，暂不判定 · '+', '.join(provider['conflicts']))
     add(f'{market} · {pairs}/15 组收盘比值可复核',lines+['单位为元/吨。默认经 AKShare 取新浪固定合约日线，历史优先用交易所归档。'],PRICE,issues)
 
     # 02. The four separate samples cannot be netted into a national balance.

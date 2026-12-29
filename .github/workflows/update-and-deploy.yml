@@ -19,6 +19,7 @@ on:
       - 'tests/**'
       - 'scripts/contract_closes.py'
       - 'scripts/ifind.py'
+      - 'scripts/hithink.py'
       - 'scripts/requirements.txt'
       - '.github/workflows/update-and-deploy.yml'
 
@@ -66,6 +67,8 @@ jobs:
       - name: Run daily futures updater
         if: steps.check.outputs.skip != 'true'
         env:
+          HITHINK_MODE: ${{ vars.HITHINK_MODE }}
+          HITHINK_FINANCE_API_KEY: ${{ secrets.HITHINK_FINANCE_API_KEY }}
           IFIND_MODE: ${{ vars.IFIND_MODE }}
           IFIND_REFRESH_TOKEN: ${{ secrets.IFIND_REFRESH_TOKEN }}
         run: python3 scripts/update_data.py
