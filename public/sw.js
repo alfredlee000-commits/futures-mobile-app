@@ -1,4 +1,4 @@
-const CACHE_NAME = 'futures-kb-pwa-close-v8';
+const CACHE_NAME = 'futures-kb-pwa-close-v9';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -48,19 +48,32 @@ self.addEventListener('fetch', (event) => {
 
   // Network-first for data/*.json so daily auto-updates show immediately when online
   if (url.pathname.includes('/data/')) {
-    event.respondWith(
-      fetch(req)
-        .then(async (res) => {
-          if (!res.ok) throw Error('HTTP '+res.status);
-          if (url.pathname.endsWith('/latest.json')) {
-            const snapshot = await res.clone().json();
-            if (snapshot.meta?.ratioBasis !== 'fixed-close-v1') return res;
+    const latest=url.pathname.endsWith('/latest.json');
+    const key=latest?url.origin+url.pathname:req;
+    event.respondWith((async()=>{
+      const cache=await caches.open(CACHE_NAME);
+      try {
+        const res=await fetch(req,{cache:'no-store'});
+        if(!res.ok) throw Error('HTTP '+res.status);
+        if(latest) {
+          const next=(await res.clone().json()).meta;
+          if(next?.ratioBasis!=='fixed-close-v1' || !next.cutoffs?.market) throw Error('invalid');
+          const saved=await cache.match?.(key);
+          if(saved?.ok){
+            const old=(await saved.clone().json().catch(()=>null))?.meta;
+            if(old?.cutoffs?.market>next.cutoffs.market ||
+              (old?.cutoffs?.market===next.cutoffs.market && Date.parse(old.generatedAt)>Date.parse(next.generatedAt))) throw Error('stale');
           }
-          await (await caches.open(CACHE_NAME)).put(req, res.clone()).catch(()=>{});
-          return res;
-        })
-        .catch(async () => (await caches.match(req)) || Response.error())
-    );
+        }
+        await cache.put(key,res.clone()).catch(()=>{});
+        return res;
+      } catch {
+        const fallback=await caches.match(key);
+        if(!fallback) return Response.error();
+        if(!latest) return fallback;
+        return new Response(await fallback.clone().text(),{headers:{'Content-Type':'application/json','X-Futures-Cache':'offline'}});
+      }
+    })());
     return;
   }
 

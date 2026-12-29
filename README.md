@@ -10,6 +10,15 @@ scripts/desk_inputs.py 保留核验过的钢材与地产首批数据。钢材满
 
 每步可展开查看来源与限制。个人复核按行情日和该步内容识别，旧清单勾选不算本期复核。批注按日期保存在本机。第九步支持导出包含当期批注的 Markdown。导出不上传到服务器，分享前请检查私人内容。
 
+## 同花顺 iFinD 可选接入
+
+默认用 AKShare 新浪固定合约日线。定时任务能否启动与数据商能否提供行情是两项独立检查。首页显示行情日与快照生成时间，返回前台时只在非编辑页面自动检查，缓存回退明确标记。固定日期的历史报告与盘后底稿分开展示。
+
+1. 确认 iFinD 账号具备期货历史行情 HTTP 接口权限、调用额度及运行环境授权。先阅读[接口鉴权](https://quantapi.51ifind.com/gwstatic/static/ds_web/quantapi-web/help-center/deploy.html)及[历史行情文档](https://quantapi.51ifind.com/gwstatic/static/ds_web/quantapi-web/help-center/manual.html)。普通行情客户端和 GitHub 授权不能代替数据授权。
+2. 在仓库 Settings → Secrets and variables → Actions 的 Secrets 中新增 `IFIND_REFRESH_TOKEN`。禁止把凭据放在前端、代码、普通变量、日志或聊天中。仅运行更新脚本的步骤读取它，调用 get_access_token 获取短期令牌，不主动重置现有令牌。
+3. 在同一设置页的 Variables 中设置 `IFIND_MODE` 为 `verify`，在 Actions 手动运行 Daily Futures Update & Deploy Pages。进入 #sources 检查同花顺返回数量和跨源差异。共查询 12 个当日固定合约，J、JM、I 使用 .DCE，RB 使用 .SHF。按同日同合约的 close 比对，禁用复权与昨值填充。缺凭据、网络错误、返回为空时维持默认源。令牌可能有 IP 数限制，云运行节点的出口地址可能变化。
+4. 仅在具备公开展示和再分发许可后才可将模式改成 `fallback`。该模式会把新浪缺失的当日固定合约收盘及计算结果写入公开仓库与 Pages。没有成交量、持仓时不参加风险手数测算。出现冲突保留新浪报价，暂停相关当期信号。清空模式即停用接口。
+
 ## 比值数据口径
 
 - J/JM、RB/JM、RB/J、RB/I、J/I 一律使用同交易日、同交割年月的两个固定合约收盘价。原始字段只接受 close、收盘价或收盘，禁止使用结算价、主连和前值填补。主连仅供行情与螺纹利润观察。
@@ -49,7 +58,7 @@ futures-mobile-app/
 │   ├── requirements.txt        # Python 依赖（akshare / pandas / requests）
 │   └── update_data.py          # 自动更新 8 品种行情、5 组比值、159 循环与螺纹利润
 └── .github/workflows/
-    └── update-and-deploy.yml   # 周一至周五 北京时间 16:40 计划更新并部署
+    └── update-and-deploy.yml   # 盘后多次检查并部署
 ```
 
 ## 3 步上线（完全免费）
@@ -76,7 +85,7 @@ futures-mobile-app/
 
 ## 数据更新与容错说明
 
-- **更新频率**：周一至周五 `08:40 UTC`（北京时间 `16:40`）自动运行一次，也可随时在 GitHub Actions 手动触发。
+- **更新频率**：北京时间工作日 15:27、16:40、19:17、22:47 计划触发，GitHub 可能延迟或丢弃任务。每次按运行时的北京时间确定最近已过收盘的工作日。当天完整时跳过重复取数，继续检查发布。也可在 Actions 手动触发。
 - **失败保护**：`scripts/update_data.py` 会先读取原有 `latest.json`；单项缺价时清空该项本次报价，禁止把旧值标成当日。
 - **本地离线**：个人笔记、底稿复核进度、地产最新月份补录与主题设置均保存在手机本地 `localStorage`；静态页面离线可用，联网时自动拉取最新 `data/latest.json`。
 

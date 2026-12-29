@@ -82,7 +82,12 @@ def build(data,online=False):
                 issues.append(k+m['ym']+' 成交不足 100 手或持仓无效')
         lines.append(m['ym']+' · '+'　'.join(available))
         pairs+=sum(r[mm]['status']=='live' for r in data['ratios'])
-    add(f'{market} · {pairs}/15 组收盘比值可复核',lines+['单位为元/吨。新浪固定合约日线经 AKShare 获取，历史优先用交易所归档。'],PRICE,issues)
+    provider=data['meta']['sources'].get('ifind',{})
+    if provider.get('added'):
+        issues.append('同花顺 iFinD 补收盘，量仓未补 · '+', '.join(provider['added']))
+    if provider.get('conflicts'):
+        issues.append('收盘价冲突保留新浪，暂不判定 · '+', '.join(provider['conflicts']))
+    add(f'{market} · {pairs}/15 组收盘比值可复核',lines+['单位为元/吨。默认经 AKShare 取新浪固定合约日线，历史优先用交易所归档。'],PRICE,issues)
 
     # 02. The four separate samples cannot be netted into a national balance.
     links,issues,lines={},[],[]
@@ -187,7 +192,7 @@ def build(data,online=False):
             cell=r[mm]
             label=m['ym']+' '+r['key']
             if delay or not p['valid'] or not q or 'rank' not in q or cell['status']!='live':
-                issues.append(m['ym']+' 部分品种量仓、期限或样本不足，不判定形态')
+                issues.append(m['ym']+' 部分品种未通过来源、量仓、期限或样本检查，不判定形态')
                 continue
             x=cell['latest']
             prior=[v['v'] for v in cell['history'] if v['d']<market][-20:]

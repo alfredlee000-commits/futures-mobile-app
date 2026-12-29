@@ -18,6 +18,7 @@ on:
       - 'data/industry.csv'
       - 'tests/**'
       - 'scripts/contract_closes.py'
+      - 'scripts/ifind.py'
       - 'scripts/requirements.txt'
       - '.github/workflows/update-and-deploy.yml'
 
@@ -64,8 +65,14 @@ jobs:
 
       - name: Run daily futures updater
         if: steps.check.outputs.skip != 'true'
+        env:
+          IFIND_MODE: ${{ vars.IFIND_MODE }}
+          IFIND_REFRESH_TOKEN: ${{ secrets.IFIND_REFRESH_TOKEN }}
+        run: python3 scripts/update_data.py
+
+      - name: Audit the refreshed snapshot
+        if: steps.check.outputs.skip != 'true'
         run: |
-          python3 scripts/update_data.py
           python3 tests/audit_publish.py
           node tests/ratios.cjs < public/data/latest.json
           node tests/cache.cjs

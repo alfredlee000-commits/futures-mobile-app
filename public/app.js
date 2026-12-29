@@ -109,13 +109,42 @@
     return currentDesk()?.steps.filter(isReviewed).length || 0;
   }
 
-  async function fetchData(forceToast = false) {
+  let refreshing=false, lastCheck=0, cached=false;
+  const canRefresh=()=>['overview','ratios','cycle159','sources','more'].includes(route)
+    && !(route==='ratios' && ['risk','industry','paths'].includes(ratioTab))
+    && !document.activeElement?.matches?.('input,textarea,select,[contenteditable]');
+  const generation=()=>{
+    const ms=Date.parse(data.meta.generatedAt);
+    return Number.isFinite(ms)?new Date(ms+8*3600000).toISOString().slice(0,16).replace('T',' '):'待核验';
+  };
+  function resume() {
+    if (document.visibilityState==='hidden' || !canRefresh() || Date.now()-lastCheck<60000) return;
+    fetchData(false,true);
+  }
+  async function fetchData(forceToast = false,background=false) {
+    if(refreshing) return;
+    refreshing=true;
+    lastCheck=Date.now();
+    let redraw=!background;
+    const startRoute=route;
     const btn = document.getElementById('btn-refresh');
     btn.classList.add('spinning');
     try {
-      const res = await fetch(DATA_URL, { cache: 'no-store' });
+      const res = await fetch(DATA_URL+'?check='+Math.floor(Date.now()/60000), { cache: 'no-store' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      data = await res.json();
+      const next=await res.json();
+      if (background && (startRoute!==route || !canRefresh())) return;
+      if (next?.meta?.ratioBasis!==BASIS || !next.meta.cutoffs?.market) throw Error('snapshot');
+      if(data && (next.meta.cutoffs.market<data.meta.cutoffs.market ||
+          (next.meta.cutoffs.market===data.meta.cutoffs.market && Date.parse(next.meta.generatedAt)<Date.parse(data.meta.generatedAt)))) {
+        if(forceToast) toast('收到旧快照，已保留较新行情');
+        return;
+      }
+      const offline=res.headers?.get('X-Futures-Cache')==='offline';
+      if(background && data?.meta.generatedAt===next.meta.generatedAt && cached===offline) return;
+      cached=offline;
+      redraw=true;
+      data = next;
 
       const dft = data?.gen3Model?.current2705Assessment?.defaults;
       if (dft) g3Inputs = { ...dft };
@@ -127,16 +156,19 @@
       if (j?.price) calcRebar.j = j.price;
       if (i?.price) calcRebar.i = i.price;
 
-      if (forceToast) toast('已读取快照 · 行情日 ' + data.meta.cutoffs.market);
+      if (forceToast) toast((cached?'离线缓存':'已联网读取')+' · 行情日 '+data.meta.cutoffs.market);
     } catch (e) {
       if (!data) {
         document.getElementById('main').innerHTML = `<div class="card"><div class="card-title">数据加载失败</div><p class="xs muted" style="margin-top:6px">请通过 HTTPS / 本地服务打开。</p></div>`;
-      } else if (forceToast) {
-        toast('离线模式：保留当前缓存');
+      } else {
+        cached=true;
+        redraw=!background || canRefresh();
+        if(forceToast) toast('更新失败，保留当前行情');
       }
     } finally {
+      refreshing=false;
       btn.classList.remove('spinning');
-      render();
+      if(redraw) render();
     }
   }
 
@@ -237,13 +269,13 @@
     const frozen = ['condreg','snap2705','weekly','gen3'].includes(route)
       || (route==='ratios' && ratioTab==='retest') || (route==='cycle159' && c159Tab!=='query');
     const late=window.research.expired(data);
-    main.innerHTML = (late?'<div class="card xs">当前为历史快照，行情日 '+esc(data.meta.cutoffs.market)+'。请核实是否休市、离线或更新失败，手数试算已暂停。</div>':'') + (frozen ? '<div class="card xs muted">旧报告及原事件仅存档，历史价格口径待核验。新计算仅使用同日同月固定合约收盘价。</div>' : '') + (views[route] || viewOverview)();
+    main.innerHTML = (cached?'<div class="card xs">当前显示缓存 · 行情日 '+esc(data.meta.cutoffs.market)+'，请联网刷新。</div>':'') + (late?'<div class="card xs">当前为历史快照，行情日 '+esc(data.meta.cutoffs.market)+'。请核实是否休市、离线或更新失败，手数试算已暂停。</div>':'') + (frozen ? '<div class="card xs muted">旧报告及原事件仅存档，历史价格口径待核验。新计算仅使用同日同月固定合约收盘价。</div>' : '') + (views[route] || viewOverview)();
   }
 
   // ---- OVERVIEW ----
   function viewOverview() {
     const c159 = data.meta.ratioBasis === BASIS ? data.cycle159 : {};
-    const isLive = data.meta.dataMode === 'live';
+    const isLive = data.meta.dataMode === 'live' && !cached && !window.research.expired(data);
     const showInstall = !isStandalone() && !local.installDismissed;
     const cPos = cssVar('--ok', '#10b981');
     const cNeg = cssVar('--err', '#ef4444');
@@ -268,12 +300,13 @@
       <div class="card card-tight" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <span class="chip ${isLive ? 'chip-ok' : 'chip-warn'}">${data.meta.ratioBasis===BASIS ? esc(data.meta.dataModeLabel) : '收盘价更新中，旧比值已停用'}</span>
         <span class="xxs muted tabular">行情 ${esc(data.meta.cutoffs.market)} · 底稿 ${esc(currentDesk()?.date||"待更新")}</span>
+        <button class="btn btn-sm" onclick="window.__app.go('sources')">生成于 ${generation()} 北京时间 · 数据源 →</button>
       </div>
 
       <!-- NEW: Gen-3 Research Highlight -->
       <div class="card" onclick="window.__app.go('gen3')" style="cursor:pointer;border-color:color-mix(in srgb, var(--primary) 42%, var(--border))">
         <div class="card-head" style="margin-bottom:6px">
-          <span class="chip chip-primary">最新研究 · 第三代模型 G3</span>
+          <span class="chip chip-primary">研究存档 · 第三代模型 G3</span>
           <span class="xxs muted">2026-12-23</span>
         </div>
         <div style="font-size:15px;font-weight:700;line-height:1.35">利润激励 → 产业行为 → 供需再平衡</div>
@@ -409,6 +442,7 @@
       return `<div class="card">
         <div class="card-head"><span class="card-title">${esc(r.name)} · ${r.key}</span><span class="xs muted">${m ? esc(m.updatedAt) : '待核验'}</span></div>
         <div class="xs muted tabular">${line}</div>
+        ${m?.sources?`<div class="xxs muted">来源　${esc(m.sources[a])} / ${esc(m.sources[b])}${m.conflict?' · 跨源冲突，暂停信号':''}</div>`:''}
         <div style="display:flex;align-items:center;justify-content:space-between"><b class="tabular" style="font-size:23px">${fmtClose(m?.latest)}</b>${sparkSvg(m?.history,cssVar('--primary','#276596'))}</div>
         <div class="xs muted tabular">${referenceText(m,q)}</div></div>`;
     }).join('');
@@ -438,7 +472,7 @@
     const n=q.contracts.length+' 个合约 / '+q.n+' 日';
     if (!q.p50) return n+' · 样本不足';
     const stats=Object.values(data.lab.months[ratioMonth].pairs).find(p=>p.q===q);
-    const rank=!stats?.liquid ? '量仓不足，仅供观察' : window.research.expired(data)||data.lab.end!==m.updatedAt ? '更新延迟' : '分位 '+q.rank.toFixed(1)+'% · Z '+(Number.isFinite(q.z)?q.z.toFixed(2):'—');
+    const rank=stats?.conflict ? '来源冲突，仅供核对' : !stats?.liquid ? '量仓不足，仅供观察' : window.research.expired(data)||data.lab.end!==m.updatedAt ? '更新延迟' : '分位 '+q.rank.toFixed(1)+'% · Z '+(Number.isFinite(q.z)?q.z.toFixed(2):'—');
     return `${rank} · P50 ${fmtClose(q.p50)} · ${n} · 偏离 ${fmtSign((m.latest/q.p50-1)*100,2,'%')}`;
   }
 
@@ -1137,7 +1171,7 @@
       ['snap2705', '2705 前瞻观察站', '12-22 截面 · Mysteel 高频 · 3 条待验假设']
     ];
     const items = [
-      ['weekly', '产业周报', `盛达煤焦钢周报 · ${data.weekly.reportDate}`],
+      ['weekly', '产业周报存档', `盛达煤焦钢周报 · ${data.weekly.reportDate}`],
       ['rebar', '螺纹盘面利润与异常', '3 组复盘差额 + 2015 年均值差异核验'],
       ['estate', '地产与土地', `${data.estate.period} · 含本地最新月份补录`],
       ['workflow', '九步投研底稿', `${currentDesk()?.date||"等待更新"} · 个人复核 ${reviewedCount()}/9`],
@@ -1146,7 +1180,7 @@
       ['sources', '数据自动更新状态', 'GitHub Actions / AKShare 源健康与备份']
     ];
     return `
-      <div class="xxs muted" style="padding:0 4px;font-weight:600">2026-12-23 研究升级</div>
+      <div class="xxs muted" style="padding:0 4px;font-weight:600">2026-12-23 研究存档</div>
       <div class="list-group">
         ${newItems.map(([id, title, sub]) => `
           <button class="list-row" onclick="window.__app.go('${id}')">
@@ -1283,7 +1317,7 @@
   function viewSources() {
     const s = data.meta.sources || {};
     return `
-      <div class="card"><div class="card-title">自动更新状态</div><p class="xs muted" style="margin:6px 0 10px">${esc(data.meta.dataModeLabel)}</p><div class="xxs muted tabular">JSON 生成时间：${esc(data.meta.generatedAt)}</div></div>
+      <div class="card"><div class="card-title">自动更新状态</div><p class="xs muted" style="margin:6px 0 10px">${esc(data.meta.dataModeLabel)}</p><div class="xxs muted tabular">快照生成于 ${generation()} 北京时间 · 行情日 ${esc(data.meta.cutoffs.market)}</div></div>
       <div class="list-group">${Object.entries(s).map(([k, v]) => `<div class="list-row" style="cursor:default"><div class="list-main"><div class="list-title">${esc(k)}</div><div class="list-sub">${esc(v.note)} · ${esc(v.updatedAt || '—')}</div></div><span class="chip ${v.status==='live'||v.status==='verified'?'chip-ok':v.status==='stale'?'chip-err':'chip-warn'}">${esc(v.status)}</span></div>`).join('')}</div>
       <div class="card" style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn btn-primary" onclick="window.__app.exportBackup()">导出本地笔记与G3日志备份</button><button class="btn" onclick="window.__app.resetLocal()">重置本地数据</button></div>
     `;
@@ -1483,6 +1517,10 @@
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
+  window.addEventListener('pageshow',resume);
+  window.addEventListener('online',resume);
+  document.addEventListener?.('visibilitychange',resume);
+  window.setInterval?.(resume,300000);
   applyTheme();
   route = readRoute(location.hash);
   fetchData(false);

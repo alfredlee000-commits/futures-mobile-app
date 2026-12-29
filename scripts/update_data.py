@@ -7,9 +7,9 @@ import statistics
 from pathlib import Path
 
 if __package__:
-    from . import contract_closes as cc, research, desk
+    from . import contract_closes as cc, research, desk, ifind
 else:
-    import contract_closes as cc, research, desk
+    import contract_closes as cc, research, desk, ifind
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "public/data/latest.json"
 
@@ -49,6 +49,11 @@ def update_dataset(data, ak, now, *, publish=False):
 
     front, nxt, mapping = upcoming_159_months(dt.date.fromisoformat(end))
     books = {ym: cc.fixed(ak, ym, end) for ym in mapping.values()}
+    provider = ifind.apply(books,end)
+    added = set(provider.get("added",[]))
+    conflicts = set(provider.get("conflicts",[]))
+    meta["sources"]["ifind"] = provider
+    print(provider["note"])
     observed = [max(v) for b in [main, *books.values()] for v in b.values() if v]
     if not observed:
         raise RuntimeError("所有行情源均不可用，保留上一版")
@@ -76,6 +81,8 @@ def update_dataset(data, ak, now, *, publish=False):
                     "updatedAt": market if last else None, "latest": last["v"] if last else None,
                     "closes": {k: last[n] for k, n in zip(key.split("/"), ("a","b"))} if last else {},
                     "history": hist}
+            cell["sources"] = {k: "iFinD" if k+ym in added else "新浪" for k in cell["closes"]}
+            cell["conflict"] = any(k+ym in conflicts for k in cell["closes"])
             pair["m"+mm] = cell
             count += int(bool(last))
     if count == 0:
@@ -94,16 +101,21 @@ def update_dataset(data, ak, now, *, publish=False):
                         "prices": {k: v[market]["close"] for k,v in books["2705"].items()},
                         "ratios": {p["key"]:p["m05"]["latest"] for p in data["ratios"]}}
 
-    mode = "live" if ok == 8 and count == 15 and market == end else "partial"
+    mode = "live" if ok == 8 and count == 15 and market == end and not (added or conflicts) else "partial"
     label = f"行情日 {market} · 主连 {ok}/8 · 固定合约收盘比值 {count}/15"
+    if added:
+        label += f" · iFinD 补 {len(added)} 个收盘，缺量仓，不估算相关手数"
+    if conflicts:
+        label += f" · {len(conflicts)} 个收盘不一致，保留新浪并暂停相关信号"
     if market != end:
         label += " · 未取得更新交易日，请核实休市或延迟"
+    source_label = "新浪与 iFinD" if added else "AKShare 新浪"
     meta.update(ratioBasis=cc.BASIS, dataMode=mode, dataModeLabel=label,
                 generatedAt=now.astimezone(dt.timezone.utc).isoformat(timespec="seconds"))
     meta["cutoffs"].update(market=market, ratios=market)
     meta["sources"].update(
         futures_main=dict(status="live" if ok==8 else "partial", updatedAt=market, note=f"主连收盘价 {ok}/8，仅作行情参考"),
-        ratios=dict(status=mode, updatedAt=market, note=f"AKShare 新浪固定合约收盘价 {count}/15"),
+        ratios=dict(status=mode, updatedAt=market, note=f"{source_label}固定合约收盘价 {count}/15"),
         cycle159=dict(status=n["status"], updatedAt=n["updatedAt"], note=f"{nxt} 固定合约收盘比"))
     print(label, mapping)
     data.pop("lab",None)
@@ -111,6 +123,11 @@ def update_dataset(data, ak, now, *, publish=False):
     if publish:
         validate_schema(data)
         lab,events = research.build(data,books,end)
+        for r in data["ratios"]:
+            for mm in cc.MONTHS:
+                key="m"+mm
+                if r[key]["conflict"]:
+                    lab["months"][key]["pairs"][r["key"]].update(valid=False,conflict=True)
         data["lab"]=research.add_summaries(lab,events)
         desk.build(data,online=True)
         research.save_events(events)

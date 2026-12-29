@@ -51,7 +51,13 @@ jobs:
       - name: Rebuild research from fixed deliveries
         run: |
           python3 scripts/fetch_and_backtest_gen3.py
-          python3 scripts/update_data.py
+      - name: Update daily snapshot
+        env:
+          IFIND_MODE: ${{ vars.IFIND_MODE }}
+          IFIND_REFRESH_TOKEN: ${{ secrets.IFIND_REFRESH_TOKEN }}
+        run: python3 scripts/update_data.py
+      - name: Check weekly publication
+        run: |
           python3 tests/audit_publish.py
           node tests/ratios.cjs < public/data/latest.json
           node tests/cache.cjs
