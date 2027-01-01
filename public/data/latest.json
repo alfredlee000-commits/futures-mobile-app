@@ -1,7 +1,7 @@
 {
   "meta": {
     "appVersion": "1.0.0",
-    "generatedAt": "2027-01-01T18:54:18+00:00",
+    "generatedAt": "2027-01-01T21:29:27+00:00",
     "dataMode": "partial",
     "dataModeLabel": "行情日 2026-12-31 · 主连 8/8 · 固定合约收盘比值 10/15 · 未取得更新交易日，请核实休市或延迟",
     "cutoffs": {
