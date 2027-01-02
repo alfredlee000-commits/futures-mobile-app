@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T16:50:39Z",
+  "generatedAt": "2027-01-02T08:49:58Z",
   "ratioBasis": "fixed-close-v1",
   "quantiles": {
     "m01": {
@@ -339,7 +339,9 @@
       }
     }
   },
-  "missing": [],
+  "missing": [
+    "2705"
+  ],
   "honestNote": "本回测基于交易所归档及新浪固定合约公开数据（日线/持仓/盘面利润代理）；不含任何伪造的 Mysteel 付费周度开工率/总库存数据。",
   "dailyCsvRows": 2610,
   "basisCsvRows": 36,
